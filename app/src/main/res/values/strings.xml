@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ISSF Pro Shot Timer</string>
+    <string name="ok">OK</string>
+
+    <!-- Home -->
+    <string name="event_rfpm">25m Rapid Fire Pistol</string>
+    <string name="event_rfpm_sub">8 / 6 / 4 s series</string>
+    <string name="event_stp">25m Standard Pistol</string>
+    <string name="event_stp_sub">150 / 20 / 10 s series</string>
+    <string name="event_cfp">25m Centre Fire Pistol</string>
+    <string name="event_cfp_sub">Precision + Duel</string>
+    <string name="event_sp">25m Sport Pistol</string>
+    <string name="event_sp_sub">Precision + Duel (.22 LR)</string>
+    <string name="event_dry_fire">Dry-fire</string>
+    <string name="event_dry_fire_sub">Single-shot release training</string>
+    <string name="home_programs">Programs</string>
+    <string name="home_history">History</string>
+    <string name="home_stats">Statistics</string>
+    <string name="home_settings">Settings</string>
+
+    <!-- Scope picker -->
+    <string name="scope_pick_hint">Pick what to train, then Start.</string>
+    <string name="scope_8s">8 s series</string>
+    <string name="scope_6s">6 s series</string>
+    <string name="scope_4s">4 s series</string>
+    <string name="scope_150s">150 s series</string>
+    <string name="scope_20s">20 s series</string>
+    <string name="scope_10s">10 s series</string>
+    <string name="scope_stage">Stage (8,8,6,6,4,4)</string>
+    <string name="scope_stage_20">Stage · 20 s ×4</string>
+    <string name="scope_stage_10">Stage · 10 s ×4</string>
+    <string name="scope_precision_series">Precision series (300 s)</string>
+    <string name="scope_duel_series">Duel series (3 s / 7 s ×5)</string>
+    <string name="scope_precision_stage">Precision stage (6 × 300 s)</string>
+    <string name="scope_duel_stage">Duel stage (6 series)</string>
+    <string name="scope_match">Full match</string>
+    <string name="scope_custom">Custom time</string>
+    <string name="scope_dry_3s">3 s window (Duel face)</string>
+    <string name="scope_dry_4s">4 s window (RFPM)</string>
+    <string name="scope_dry_6s">6 s window (RFPM)</string>
+    <string name="scope_dry_8s">8 s window (RFPM)</string>
+    <string name="scope_dry_custom">Custom window</string>
+    <string name="scope_reps">Reps</string>
+    <string name="scope_custom_seconds">Window (seconds)</string>
+    <string name="scope_custom_shots">Shots</string>
+    <string name="scope_start">START</string>
+
+    <!-- Range mode -->
+    <string name="range_preparing">Preparing…</string>
+    <string name="range_progress">Series %1$d of %2$d</string>
+    <string name="range_exposure">Exposure %1$d of %2$d</string>
+    <string name="range_ready_45">READY — arm at 45°</string>
+    <string name="range_pause">Pause</string>
+    <string name="range_resume">Resume</string>
+    <string name="range_advance">Advance</string>
+    <string name="range_stop">Stop</string>
+    <string name="range_begin_series">START SERIES</string>
+    <string name="range_bt_warning">Bluetooth audio may lag — trust the screen</string>
+    <string name="range_cues_only">No microphone — cues only, no shot detection</string>
+    <string name="phase_armed">READY TO START</string>
+    <string name="phase_load">LOAD</string>
+    <string name="phase_ready">READY</string>
+    <string name="phase_fire">FIRE</string>
+    <string name="phase_closed">CLOSED</string>
+    <string name="phase_rest">REST</string>
+    <string name="phase_review">REVIEW</string>
+    <string name="phase_paused">PAUSED</string>
+    <string name="phase_done">DONE</string>
+    <string name="phase_aborted">ABORTED</string>
+    <string name="phase_wait">WAIT</string>
+    <string name="abort_title">Series aborted</string>
+    <string name="abort_backgrounded">The app lost the screen mid-window (call or backgrounding). The series was aborted so no wrong result is recorded.</string>
+    <string name="abort_generic">The series was aborted.</string>
+
+    <!-- Review / feedback -->
+    <string name="review_title">Series %1$d — review</string>
+    <string name="review_count_mismatch">Detected %1$d shots, expected %2$d — correct below</string>
+    <string name="review_no_mic">No shot detection for this series (microphone unavailable). You can add shots manually.</string>
+    <string name="review_timeline_hint">Tap a shot to select. Drag to nudge. Green = window, red = OT.</string>
+    <string name="review_add_shot">Add shot</string>
+    <string name="review_delete_shot">Delete shot</string>
+    <string name="review_undo">Undo</string>
+    <string name="review_detection_limits">Note: acoustic detection cannot tell your shots from adjacent lanes; reverberant rooms may double-count. Correct before saving.</string>
+    <string name="review_save">Save</string>
+    <string name="review_discard">Discard</string>
+    <string name="metric_reaction">First-shot reaction</string>
+    <string name="metric_splits">Splits</string>
+    <string name="metric_split_sd">Split consistency (SD)</string>
+    <string name="metric_fast_slow">Fastest / slowest split</string>
+    <string name="metric_margin">Margin after last shot</string>
+    <string name="metric_time_used">Total time used</string>
+    <string name="metric_exposure_n">Exposure %1$d reaction</string>
+    <string name="metric_reaction_spread">Reaction spread</string>
+    <string name="metric_miss">no shot</string>
+    <string name="metric_ot">OT (over time)</string>
+    <string name="verdict_clean_consistent">All shots in window, splits consistent</string>
+    <string name="verdict_clean_uneven">All shots in window, uneven rhythm (SD %1$s)</string>
+    <string name="verdict_late">Shot %1$d OT by %2$s</string>
+    <string name="verdict_early">Shot %1$d early by %2$s</string>
+    <string name="verdict_shortfall">Detected %1$d of %2$d shots — no rhythm computed</string>
+    <string name="verdict_surplus">Detected %1$d shots, expected %2$d — remove extras</string>
+    <string name="verdict_dry_multi">%1$d onsets detected — likely noise or bounce, pick the real one</string>
+    <string name="verdict_no_shot">No shot detected</string>
+    <string name="verdict_duel_missed">%1$d of %2$d exposures missed</string>
+    <string name="verdict_duel_clean">All 5 exposures hit, reaction spread %1$s</string>
+
+    <!-- Programs -->
+    <string name="programs_title">Programs</string>
+    <string name="programs_new">New program</string>
+    <string name="programs_run">Run</string>
+    <string name="programs_delete">Delete</string>
+    <string name="program_rfpm_ladder">RFPM ladder 8→6→4</string>
+    <string name="program_rfpm_4s_isolation">RFPM 4 s isolation</string>
+    <string name="program_duel_endurance">Duel endurance</string>
+    <string name="program_stp_match_sim">STP match simulation</string>
+    <string name="program_warmup">Warm-up</string>
+    <string name="program_dryfire_release">Dry-fire release timing</string>
+    <string name="builder_title">New program</string>
+    <string name="builder_name">Program name</string>
+    <string name="builder_add_block">Add block</string>
+    <string name="builder_save">Save program</string>
+
+    <!-- History / stats -->
+    <string name="history_title">History</string>
+    <string name="history_empty">No sessions yet.</string>
+    <string name="history_in_progress">In progress</string>
+    <string name="session_detail_title">Session</string>
+    <string name="series_rep">rep %1$d of %2$d</string>
+    <string name="series_advanced">Advanced early at %1$s</string>
+    <string name="stats_title">Statistics</string>
+    <string name="stats_empty">Fire some series first.</string>
+    <string name="stats_avg_split">Average split</string>
+    <string name="stats_split_sd">Split consistency (SD)</string>
+    <string name="stats_avg_reaction">Average first-shot reaction</string>
+    <string name="stats_in_window">Shots in window</string>
+    <string name="stats_reaction_sd">Reaction consistency (SD)</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_detection">Shot detection</string>
+    <string name="settings_sensitivity_hint">Higher sensitivity hears quieter shots but raises false positives. Calibrate in the actual room and correct after each series.</string>
+    <string name="settings_mic_sensitivity">Live-fire sensitivity: %1$d%%</string>
+    <string name="settings_dry_sensitivity">Dry-fire sensitivity: %1$d%%</string>
+    <string name="settings_calibrate_live">Calibrate ambient (live)</string>
+    <string name="settings_calibrate_dry">Calibrate ambient (dry)</string>
+    <string name="settings_calibrating">Listening…</string>
+    <string name="settings_refractory">Refractory period: %1$d ms</string>
+    <string name="settings_refractory_hint">Ignores repeat sounds this soon after a shot. At 25 m the bullet striking the target is heard back ~150 ms later — below 300 ms it gets counted as a second shot.</string>
+    <string name="caliber_22">.22 LR</string>
+    <string name="caliber_centre">Centre fire</string>
+    <string name="caliber_dry">Dry-fire</string>
+    <string name="settings_cues">Cues</string>
+    <string name="settings_audio_cues">Audio tones</string>
+    <string name="settings_haptic_cues">Vibration</string>
+    <string name="settings_max_volume">Force maximum volume</string>
+    <string name="settings_cues_hint">Under hearing protection the tones are inaudible anyway — the screen is the real signal. Turning cues off removes the blanking around each window edge and detects OT shots right after the close.</string>
+    <string name="settings_timing">Timing</string>
+    <string name="settings_ready_interval">Ready interval: %1$.1f s</string>
+    <string name="settings_ready_jitter">Randomize ready interval ±1 s</string>
+    <string name="settings_load_phase">Loading phase before series</string>
+    <string name="settings_load_phase_length">Loading time: %1$d s</string>
+    <string name="settings_rest">Rest between series: %1$d s</string>
+    <string name="settings_language">Language</string>
+    <string name="lang_system">System</string>
+    <string name="lang_en">English</string>
+    <string name="lang_pl">Polski</string>
+
+    <!-- Series kind labels (shared by builder, history, stats) -->
+    <string name="kind_rfpm_8">RFPM 8 s</string>
+    <string name="kind_rfpm_6">RFPM 6 s</string>
+    <string name="kind_rfpm_4">RFPM 4 s</string>
+    <string name="kind_stp_150">STP 150 s</string>
+    <string name="kind_stp_20">STP 20 s</string>
+    <string name="kind_stp_10">STP 10 s</string>
+    <string name="kind_precision">Precision 300 s</string>
+    <string name="kind_duel">Duel 3 s</string>
+    <string name="kind_dry">Dry-fire</string>
+    <string name="kind_custom">Custom</string>
+    <string name="label_match">Full match</string>
+    <string name="label_stage">Stage</string>
+    <string name="label_reps">×%1$d</string>
+    <string name="label_dry_window">Dry-fire %1$.1f s</string>
+
+    <!-- Stop confirmation -->
+    <string name="stop_confirm_title">End session?</string>
+    <string name="stop_confirm_text">Saved series are kept. The remaining series will not run.</string>
+    <string name="stop_confirm_end">End</string>
+    <string name="stop_confirm_keep">Keep training</string>
+
+    <!-- Dry-fire calibration nudge -->
+    <string name="calib_nudge_title">Calibrate dry-fire detection</string>
+    <string name="calib_nudge_text">A dry-fire click is faint. Calibrate the ambient noise of this room first, or detection will report false shots.</string>
+    <string name="calib_nudge_go">Calibrate</string>
+    <string name="calib_nudge_skip">Continue anyway</string>
+
+    <!-- Review extras -->
+
+    <!-- History -->
+    <plurals name="series_count">
+        <item quantity="one">%1$d series saved</item>
+        <item quantity="other">%1$d series saved</item>
+    </plurals>
+
+    <!-- Service -->
+    <string name="notification_channel">Training session</string>
+    <string name="notification_session_running">Training session running — timing protected</string>
+</resources>

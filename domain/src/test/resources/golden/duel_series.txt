@@ -1,0 +1,24 @@
+       0  SeriesStart series=0
+       0  LoadStart series=0
+   60000  ReadyPrompt series=0 exposure=0
+   67000  WindowOpen series=0 exposure=0 expectedShots=1
+   70000  WindowClose series=0 exposure=0
+   70000  ReadyPrompt series=0 exposure=1
+   71000  AfterWindowEnd series=0 exposure=0
+   77000  WindowOpen series=0 exposure=1 expectedShots=1
+   80000  WindowClose series=0 exposure=1
+   80000  ReadyPrompt series=0 exposure=2
+   81000  AfterWindowEnd series=0 exposure=1
+   87000  WindowOpen series=0 exposure=2 expectedShots=1
+   90000  WindowClose series=0 exposure=2
+   90000  ReadyPrompt series=0 exposure=3
+   91000  AfterWindowEnd series=0 exposure=2
+   97000  WindowOpen series=0 exposure=3 expectedShots=1
+  100000  WindowClose series=0 exposure=3
+  100000  ReadyPrompt series=0 exposure=4
+  101000  AfterWindowEnd series=0 exposure=3
+  107000  WindowOpen series=0 exposure=4 expectedShots=1
+  110000  WindowClose series=0 exposure=4
+  111000  AfterWindowEnd series=0 exposure=4
+  111000  SeriesComplete series=0
+  111000  SessionComplete

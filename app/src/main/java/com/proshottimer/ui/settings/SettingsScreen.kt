@@ -1,0 +1,267 @@
+package com.proshottimer.ui.settings
+
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.os.LocaleListCompat
+import com.proshottimer.R
+import com.proshottimer.data.db.SettingsEntity
+import com.proshottimer.domain.detection.CaliberPreset
+import com.proshottimer.domain.detection.Calibration
+import com.proshottimer.ui.appContainer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.sqrt
+
+@Composable
+fun SettingsScreen() {
+    val container = appContainer()
+    val settings by container.settings.flow().collectAsState(initial = SettingsEntity())
+    val scope = rememberCoroutineScope()
+    var calibrating by remember { mutableStateOf(false) }
+
+    fun update(transform: (SettingsEntity) -> SettingsEntity) {
+        scope.launch { container.settings.update(transform) }
+    }
+
+    /**
+     * Ambient calibration: capture ~2 s, compute 5 ms frame RMS values, take the
+     * domain-layer noise floor. Must be re-run in the actual range room - the
+     * threshold is only as good as the ambient sample it came from.
+     */
+    fun calibrate(dryFire: Boolean) {
+        if (calibrating) return
+        calibrating = true
+        scope.launch {
+            val floor = withContext(Dispatchers.Default) {
+                if (!container.audioEngine.startCapture()) return@withContext null
+                val rate = container.audioEngine.sampleRate
+                val frame = rate * 5 / 1000
+                val frames = mutableListOf<Float>()
+                val buf = FloatArray(frame)
+                val deadline = System.currentTimeMillis() + 2_000
+                var fill = 0
+                val acc = FloatArray(frame)
+                while (System.currentTimeMillis() < deadline) {
+                    val n = container.audioEngine.readCaptured(buf)
+                    var i = 0
+                    while (i < n) {
+                        acc[fill++] = buf[i++]
+                        if (fill == frame) {
+                            var sum = 0.0
+                            for (v in acc) sum += v * v
+                            frames += sqrt(sum / frame).toFloat()
+                            fill = 0
+                        }
+                    }
+                    delay(20)
+                }
+                container.audioEngine.stopCapture()
+                if (frames.isEmpty()) null else Calibration.noiseFloor(frames)
+            }
+            floor?.let { f ->
+                update {
+                    if (dryFire) it.copy(dryNoiseFloorRms = f, dryCalibrated = true)
+                    else it.copy(noiseFloorRms = f)
+                }
+            }
+            calibrating = false
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineMedium)
+
+        /* ------------------------------------------------ detection ------ */
+        Text(stringResource(R.string.settings_detection), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.settings_sensitivity_hint), style = MaterialTheme.typography.bodySmall)
+
+        // Local slider state, committed on release: writing to Room on every
+        // drag event floods the DB and the thumb fights the flow's latency.
+        var liveSens by remember(settings.micSensitivity) { mutableStateOf(settings.micSensitivity) }
+        Text(stringResource(R.string.settings_mic_sensitivity, (liveSens * 100).toInt()))
+        Slider(
+            value = liveSens,
+            onValueChange = { liveSens = it },
+            onValueChangeFinished = { update { it.copy(micSensitivity = liveSens) } },
+        )
+        var drySens by remember(settings.dryFireSensitivity) { mutableStateOf(settings.dryFireSensitivity) }
+        Text(stringResource(R.string.settings_dry_sensitivity, (drySens * 100).toInt()))
+        Slider(
+            value = drySens,
+            onValueChange = { drySens = it },
+            onValueChangeFinished = { update { it.copy(dryFireSensitivity = drySens) } },
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CaliberPreset.entries.forEach { preset ->
+                FilterChip(
+                    selected = settings.caliberPreset == preset.name,
+                    onClick = {
+                        update {
+                            if (preset == CaliberPreset.DRY_FIRE) {
+                                it.copy(caliberPreset = preset.name, dryFireSensitivity = preset.defaultSensitivity)
+                            } else {
+                                it.copy(caliberPreset = preset.name, micSensitivity = preset.defaultSensitivity)
+                            }
+                        }
+                    },
+                    label = { Text(caliberLabel(preset)) },
+                )
+            }
+        }
+
+        // Stacked full-width: the labels are long in both languages and the
+        // side-by-side layout wrapped awkwardly.
+        OutlinedButton(
+            onClick = { calibrate(dryFire = false) },
+            enabled = !calibrating,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(if (calibrating) R.string.settings_calibrating else R.string.settings_calibrate_live))
+        }
+        OutlinedButton(
+            onClick = { calibrate(dryFire = true) },
+            enabled = !calibrating,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(if (calibrating) R.string.settings_calibrating else R.string.settings_calibrate_dry))
+        }
+        StepperRow(
+            label = stringResource(R.string.settings_refractory, settings.refractoryMs),
+            onDec = { update { it.copy(refractoryMs = (it.refractoryMs - 25).coerceAtLeast(50)) } },
+            onInc = { update { it.copy(refractoryMs = (it.refractoryMs + 25).coerceAtMost(600)) } },
+        )
+        Text(stringResource(R.string.settings_refractory_hint), style = MaterialTheme.typography.bodySmall)
+
+        HorizontalDivider()
+
+        /* ----------------------------------------------------- cues ------ */
+        Text(stringResource(R.string.settings_cues), style = MaterialTheme.typography.titleLarge)
+        ToggleRow(stringResource(R.string.settings_audio_cues), settings.audioCues) { v ->
+            update { it.copy(audioCues = v) }
+        }
+        ToggleRow(stringResource(R.string.settings_haptic_cues), settings.hapticCues) { v ->
+            update { it.copy(hapticCues = v) }
+        }
+        ToggleRow(stringResource(R.string.settings_max_volume), settings.maxVolumeOverride) { v ->
+            update { it.copy(maxVolumeOverride = v) }
+        }
+        Text(stringResource(R.string.settings_cues_hint), style = MaterialTheme.typography.bodySmall)
+
+        HorizontalDivider()
+
+        /* --------------------------------------------------- timing ------ */
+        Text(stringResource(R.string.settings_timing), style = MaterialTheme.typography.titleLarge)
+        StepperRow(
+            label = stringResource(R.string.settings_ready_interval, settings.readyIntervalMs / 1000.0),
+            onDec = { update { it.copy(readyIntervalMs = (it.readyIntervalMs - 500).coerceAtLeast(3_000)) } },
+            onInc = { update { it.copy(readyIntervalMs = (it.readyIntervalMs + 500).coerceAtMost(15_000)) } },
+        )
+        ToggleRow(stringResource(R.string.settings_ready_jitter), settings.readyJitterEnabled) { v ->
+            update { it.copy(readyJitterEnabled = v) }
+        }
+        ToggleRow(stringResource(R.string.settings_load_phase), settings.loadPhaseEnabled) { v ->
+            update { it.copy(loadPhaseEnabled = v) }
+        }
+        if (settings.loadPhaseEnabled) {
+            StepperRow(
+                label = stringResource(R.string.settings_load_phase_length, settings.loadPhaseMs / 1000),
+                onDec = { update { it.copy(loadPhaseMs = (it.loadPhaseMs - 10_000).coerceAtLeast(10_000)) } },
+                onInc = { update { it.copy(loadPhaseMs = (it.loadPhaseMs + 10_000).coerceAtMost(300_000)) } },
+            )
+        }
+        StepperRow(
+            label = stringResource(R.string.settings_rest, settings.interSeriesRestMs / 1000),
+            onDec = { update { it.copy(interSeriesRestMs = (it.interSeriesRestMs - 10_000).coerceAtLeast(5_000)) } },
+            onInc = { update { it.copy(interSeriesRestMs = (it.interSeriesRestMs + 10_000).coerceAtMost(300_000)) } },
+        )
+
+        HorizontalDivider()
+
+        /* ------------------------------------------------- language ------ */
+        Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("system" to R.string.lang_system, "en" to R.string.lang_en, "pl" to R.string.lang_pl)
+                .forEach { (code, labelRes) ->
+                    FilterChip(
+                        selected = settings.language == code,
+                        onClick = {
+                            update { it.copy(language = code) }
+                            AppCompatDelegate.setApplicationLocales(
+                                if (code == "system") LocaleListCompat.getEmptyLocaleList()
+                                else LocaleListCompat.forLanguageTags(code),
+                            )
+                        },
+                        label = { Text(stringResource(labelRes)) },
+                    )
+                }
+        }
+    }
+}
+
+@Composable
+private fun caliberLabel(preset: CaliberPreset): String = stringResource(
+    when (preset) {
+        CaliberPreset.RIMFIRE_22 -> R.string.caliber_22
+        CaliberPreset.CENTRE_FIRE -> R.string.caliber_centre
+        CaliberPreset.DRY_FIRE -> R.string.caliber_dry
+    },
+)
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun StepperRow(label: String, onDec: () -> Unit, onInc: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onDec) { Text("-") }
+            OutlinedButton(onClick = onInc) { Text("+") }
+        }
+    }
+}

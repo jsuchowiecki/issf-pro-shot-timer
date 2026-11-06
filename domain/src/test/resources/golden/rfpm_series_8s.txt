@@ -1,0 +1,8 @@
+       0  SeriesStart series=0
+       0  LoadStart series=0
+   60000  ReadyPrompt series=0 exposure=0
+   67000  WindowOpen series=0 exposure=0 expectedShots=5
+   75000  WindowClose series=0 exposure=0
+   76000  AfterWindowEnd series=0 exposure=0
+   76000  SeriesComplete series=0
+   76000  SessionComplete

@@ -1,0 +1,283 @@
+package com.proshottimer.service
+
+import android.os.SystemClock
+import com.proshottimer.domain.engine.Cue
+import com.proshottimer.domain.engine.CueSchedule
+import com.proshottimer.domain.engine.WindowInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/** Monotonic clock abstraction; injectable for instrumented timing tests. */
+interface MonotonicClock {
+    fun nowNanos(): Long
+    object System : MonotonicClock {
+        override fun nowNanos(): Long = SystemClock.elapsedRealtimeNanos()
+    }
+}
+
+/** Secondary cue channels. The visual state (in [RangeState]) is primary. */
+interface CueSink {
+    fun onWindowOpen()
+    fun onWindowClose()
+    fun onPrep()
+}
+
+enum class RangePhase { IDLE, ARMED, LOAD, READY, OPEN, TAIL, REST, REVIEW, PAUSED, DONE, ABORTED }
+
+data class RangeState(
+    val phase: RangePhase = RangePhase.IDLE,
+    val seriesIndex: Int = 0,
+    val seriesCount: Int = 0,
+    val exposureIndex: Int = 0,
+    val exposureCount: Int = 1,
+    val expectedShots: Int = 0,
+    /** Time remaining in the current phase, for the big countdown readout. */
+    val phaseRemainingMs: Long = 0,
+    /** The phase the player was in before pausing (to restore the color field). */
+    val pausedFrom: RangePhase? = null,
+)
+
+sealed class PlayerEvent {
+    /** A series finished; the UI should show feedback + correction for it. */
+    data class SeriesFinished(val seriesIndex: Int, val windows: List<WindowInfo>) : PlayerEvent()
+    data object SessionFinished : PlayerEvent()
+    /** Loud, clean failure - never a silently corrupted result (spec 17). */
+    data class Aborted(val reasonKey: String) : PlayerEvent()
+}
+
+/**
+ * Plays a [CueSchedule] against the monotonic clock.
+ *
+ * Timing model: `sessionMs = (now - startNanos)/1e6 - pausedTotalMs`. Cues fire
+ * when sessionMs reaches their offset. Audio/haptics fire from the same instant
+ * as the visual state change; nothing here ever moves a window boundary
+ * (Bluetooth latency compensation happens by LEADING the audio, never by
+ * shifting the schedule).
+ *
+ * After each SeriesComplete the player parks in REVIEW and waits for
+ * [continueAfterReview] - correction/feedback must be unhurried, so the
+ * inter-series rest starts counting only when the shooter continues.
+ */
+class SessionPlayer(
+    initialSchedule: CueSchedule,
+    private val scope: CoroutineScope,
+    private val cueSink: CueSink,
+    private val clock: MonotonicClock = MonotonicClock.System,
+    /** Fire audio this many ms early to offset a measured Bluetooth sink delay. */
+    private val audioLeadMs: Long = 0,
+) {
+    @Volatile
+    var schedule: CueSchedule = initialSchedule
+        private set
+
+    private val _state = MutableStateFlow(RangeState(seriesCount = initialSchedule.series.size))
+    val state: StateFlow<RangeState> = _state.asStateFlow()
+
+    private val _events = MutableSharedFlow<PlayerEvent>(extraBufferCapacity = 8)
+    val events: SharedFlow<PlayerEvent> = _events.asSharedFlow()
+
+    private var job: Job? = null
+    private var startNanos = 0L
+    private var pausedTotalMs = 0L
+    private var pauseStartedNanos = 0L
+    private var cueIndex = 0
+    private var awaitingReview = false
+    private var awaitingArm = false
+
+    /** The window currently open, if any. */
+    @Volatile
+    var openWindow: WindowInfo? = null
+        private set
+
+    private fun sessionNowMs(): Long =
+        (clock.nowNanos() - startNanos) / 1_000_000 - pausedTotalMs
+
+    /** Wall-running ms since start() - the audio capture stream's timebase. */
+    fun realElapsedMs(): Long = (clock.nowNanos() - startNanos) / 1_000_000
+
+    /**
+     * Maps capture-stream time to schedule time. Uses the CURRENT paused total,
+     * which is exact for any onset outside a pause (and onsets during a pause
+     * are not part of any window by definition).
+     */
+    fun toSessionMs(realMs: Long): Long = realMs - pausedTotalMs
+
+    fun start() {
+        if (job != null) return
+        startNanos = clock.nowNanos()
+        cueIndex = 0
+        job = scope.launch { runLoop() }
+    }
+
+    private suspend fun runLoop() {
+        while (scope.isActive && cueIndex < schedule.cues.size) {
+            if (awaitingArm || awaitingReview || _state.value.phase == RangePhase.PAUSED) {
+                delay(30)
+                continue
+            }
+            val next = schedule.cues[cueIndex]
+            val waitMs = next.atMs - sessionNowMs()
+            if (waitMs > 0) {
+                // Fire audio slightly early on laggy Bluetooth sinks. The visual
+                // boundary itself is never moved.
+                if (audioLeadMs > 0 && next.cue is Cue.WindowOpen && waitMs > audioLeadMs) {
+                    delay(waitMs - audioLeadMs)
+                    if (_state.value.phase != RangePhase.PAUSED && !awaitingReview) cueSink.onWindowOpen()
+                    continue // re-enter loop; remaining wait handled next pass
+                }
+                delay(minOf(waitMs, 50))
+                updateCountdown()
+                continue
+            }
+            dispatch(next.cue)
+            cueIndex++
+        }
+    }
+
+    private fun dispatch(cue: Cue) {
+        when (cue) {
+            is Cue.SeriesStart -> {
+                val info = schedule.series[cue.series]
+                _state.value = _state.value.copy(
+                    seriesIndex = cue.series,
+                    seriesCount = schedule.series.size,
+                    exposureIndex = 0,
+                    exposureCount = info.spec.exposures.size,
+                    expectedShots = info.spec.expectedShotsTotal,
+                )
+                // Every series waits for the shooter to say they are on the line.
+                // The timeline parks here until beginSeries(); the wait is then
+                // subtracted, so arming never shifts a window boundary.
+                awaitingArm = true
+                setPhase(RangePhase.ARMED)
+            }
+            is Cue.LoadStart -> setPhase(RangePhase.LOAD)
+            is Cue.ReadyPrompt -> {
+                _state.value = _state.value.copy(exposureIndex = cue.exposure)
+                setPhase(RangePhase.READY)
+                cueSink.onPrep()
+            }
+            is Cue.WindowOpen -> {
+                openWindow = schedule.windows.first { it.series == cue.series && it.exposure == cue.exposure }
+                _state.value = _state.value.copy(exposureIndex = cue.exposure, expectedShots = cue.expectedShots)
+                setPhase(RangePhase.OPEN)
+                if (audioLeadMs == 0L) cueSink.onWindowOpen()
+            }
+            is Cue.WindowClose -> {
+                setPhase(RangePhase.TAIL)
+                cueSink.onWindowClose()
+            }
+            is Cue.AfterWindowEnd -> {
+                if (openWindow?.series == cue.series && openWindow?.exposure == cue.exposure) openWindow = null
+            }
+            is Cue.SeriesComplete -> {
+                awaitingReview = true
+                setPhase(RangePhase.REVIEW)
+                _events.tryEmit(PlayerEvent.SeriesFinished(cue.series, schedule.windowsForSeries(cue.series)))
+            }
+            is Cue.InterSeriesRest -> {
+                // During the rest the shooter is preparing for the NEXT series;
+                // label it accordingly instead of naming the one just finished.
+                _state.value = _state.value.copy(
+                    seriesIndex = (cue.series + 1).coerceAtMost(schedule.series.size - 1),
+                )
+                setPhase(RangePhase.REST)
+            }
+            is Cue.SessionComplete -> {
+                setPhase(RangePhase.DONE)
+                _events.tryEmit(PlayerEvent.SessionFinished)
+            }
+        }
+        updateCountdown()
+    }
+
+    private fun setPhase(phase: RangePhase) {
+        _state.value = _state.value.copy(phase = phase, pausedFrom = null)
+    }
+
+    private fun updateCountdown() {
+        val now = sessionNowMs()
+        val boundary = schedule.cues.getOrNull(cueIndex)?.atMs ?: now
+        _state.value = _state.value.copy(phaseRemainingMs = (boundary - now).coerceAtLeast(0))
+    }
+
+    /**
+     * Review acknowledged: resume the timeline. Because the shooter reviewed for
+     * an arbitrary time, the paused duration is added to the offset so the next
+     * cue (the rest) starts counting now.
+     */
+    fun continueAfterReview() {
+        if (!awaitingReview) return
+        pausedTotalMs += parkedOvershootMs()
+        awaitingReview = false
+    }
+
+    /**
+     * The shooter is on the line and ready: release the series that is parked
+     * in [RangePhase.ARMED]. Same compensation as [continueAfterReview] - the
+     * time spent armed is absorbed into [pausedTotalMs], so the load/ready/window
+     * offsets that follow are measured from this instant.
+     */
+    fun beginSeries() {
+        if (!awaitingArm) return
+        pausedTotalMs += parkedOvershootMs()
+        awaitingArm = false
+    }
+
+    /** Real time spent parked past the cue that triggered the park. */
+    private fun parkedOvershootMs(): Long =
+        (sessionNowMs() - (schedule.cues.getOrNull(cueIndex - 1)?.atMs ?: 0)).coerceAtLeast(0)
+
+    fun pause() {
+        val current = _state.value.phase
+        if (current == RangePhase.PAUSED || current == RangePhase.DONE) return
+        pauseStartedNanos = clock.nowNanos()
+        _state.value = _state.value.copy(phase = RangePhase.PAUSED, pausedFrom = current)
+    }
+
+    fun resume() {
+        if (_state.value.phase != RangePhase.PAUSED) return
+        pausedTotalMs += (clock.nowNanos() - pauseStartedNanos) / 1_000_000
+        _state.value = _state.value.copy(phase = _state.value.pausedFrom ?: RangePhase.READY, pausedFrom = null)
+    }
+
+    /**
+     * Manual advance: closes the currently open window early. The schedule is
+     * collapsed (pure domain operation) so the recorded window carries the
+     * actual elapsed time, not the nominal duration.
+     */
+    fun advance() {
+        val w = openWindow ?: return skipPhase()
+        val elapsed = (sessionNowMs() - w.openAtMs).coerceIn(0, w.nominalDurationMs)
+        schedule = schedule.collapseWindow(w.index, elapsed)
+        openWindow = schedule.windows[w.index]
+    }
+
+    /** Skips a non-window phase (the load phase or a rest) by jumping the clock offset. */
+    private fun skipPhase() {
+        val next = schedule.cues.getOrNull(cueIndex) ?: return
+        val remaining = next.atMs - sessionNowMs()
+        if (remaining > 0) pausedTotalMs -= remaining
+    }
+
+    fun abort(reasonKey: String) {
+        job?.cancel()
+        job = null
+        setPhase(RangePhase.ABORTED)
+        _events.tryEmit(PlayerEvent.Aborted(reasonKey))
+    }
+
+    fun stop() {
+        job?.cancel()
+        job = null
+    }
+}
