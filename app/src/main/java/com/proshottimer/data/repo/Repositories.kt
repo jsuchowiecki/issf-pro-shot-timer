@@ -1,0 +1,286 @@
+package com.proshottimer.data.repo
+
+import com.proshottimer.data.db.AppDatabase
+import com.proshottimer.data.db.ProgramBlockEntity
+import com.proshottimer.data.db.ProgramEntity
+import com.proshottimer.data.db.SeriesResultEntity
+import com.proshottimer.data.db.SessionEntity
+import com.proshottimer.data.db.SessionWithCount
+import com.proshottimer.data.db.SettingsEntity
+import com.proshottimer.data.db.ShotEntity
+import com.proshottimer.domain.analysis.SeriesAnalyzer
+import com.proshottimer.domain.detection.DetectorConfig
+import com.proshottimer.domain.engine.WindowInfo
+import com.proshottimer.domain.model.IssfEvent
+import com.proshottimer.domain.model.IssfRules
+import com.proshottimer.domain.model.SeriesKind
+import com.proshottimer.domain.model.SeriesSpec
+import com.proshottimer.domain.model.ShotSource
+import com.proshottimer.domain.model.StageType
+import com.proshottimer.domain.model.TimingConfig
+import com.proshottimer.domain.model.TrainingScope
+import com.proshottimer.domain.stats.SeriesStatsPoint
+import com.proshottimer.domain.stats.Statistics
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/* ------------------------------------------------------------ scope codec -- */
+
+/**
+ * Compact, route-safe scope encoding shared by navigation and program blocks:
+ * "EVENT~MODE~detail~reps", e.g. "RFPM~SERIES~RFPM_6~5", "SP~STAGE~DUEL_STAGE~1",
+ * "RFPM~CUSTOM~5500x3~2", "DRY_FIRE~DRY~4000~10". '~' because it is legal and
+ * unambiguous inside a Navigation route path segment (':' and '/' are not).
+ */
+data class ScopeParam(
+    val event: IssfEvent,
+    val scope: TrainingScope,
+) {
+    fun encode(): String = when (val s = scope) {
+        is TrainingScope.FullMatch -> "${event.name}~MATCH~-~1"
+        is TrainingScope.SingleStage -> "${event.name}~STAGE~${s.stage.name}~1"
+        is TrainingScope.IsolatedSeries -> "${event.name}~SERIES~${s.kind.name}~${s.reps}"
+        is TrainingScope.Custom -> "${event.name}~CUSTOM~${s.windowMs}x${s.expectedShots}~${s.reps}"
+        is TrainingScope.DryFire -> "${event.name}~DRY~${s.windowMs}~${s.reps}"
+    }
+
+    companion object {
+        fun decode(code: String): ScopeParam {
+            val (event, mode, detail, reps) = code.split("~", limit = 4)
+            val e = IssfEvent.valueOf(event)
+            val n = reps.toInt()
+            val scope = when (mode) {
+                "MATCH" -> TrainingScope.FullMatch
+                "STAGE" -> TrainingScope.SingleStage(StageType.valueOf(detail))
+                "SERIES" -> TrainingScope.IsolatedSeries(SeriesKind.valueOf(detail), n)
+                "CUSTOM" -> detail.split("x").let { (w, shots) ->
+                    TrainingScope.Custom(w.toLong(), shots.toInt(), n)
+                }
+                "DRY" -> TrainingScope.DryFire(detail.toLong(), n)
+                else -> throw IllegalArgumentException("Bad scope code: $code")
+            }
+            return ScopeParam(e, scope)
+        }
+    }
+}
+
+/** Rebuilds the SeriesSpec a stored series was fired under. */
+fun specForKind(kind: SeriesKind, windowMs: Long, expectedShots: Int): SeriesSpec = when (kind) {
+    SeriesKind.RFPM_8, SeriesKind.RFPM_6, SeriesKind.RFPM_4 -> SeriesSpec.rfpm(windowMs)
+    SeriesKind.STP_150, SeriesKind.STP_20, SeriesKind.STP_10 -> SeriesSpec.stp(windowMs)
+    SeriesKind.PRECISION_300 -> SeriesSpec.precision()
+    SeriesKind.DUEL -> SeriesSpec.duel()
+    SeriesKind.DRY_FIRE -> SeriesSpec.dryFire(windowMs)
+    SeriesKind.CUSTOM -> SeriesSpec.custom(windowMs, expectedShots)
+}
+
+/** "open:close;open:close" codec for the per-exposure audit trail. */
+object WindowsCodec {
+    fun pack(windows: List<WindowInfo>, seriesZeroMs: Long): String =
+        windows.joinToString(";") { "${it.openAtMs - seriesZeroMs}:${it.closeAtMs - seriesZeroMs}" }
+
+    fun unpack(packed: String, afterWindowMs: Long = 300): List<WindowInfo> =
+        packed.split(";").mapIndexed { i, pair ->
+            val (open, close) = pair.split(":").map { it.toLong() }
+            WindowInfo(
+                index = i, series = 0, exposure = i,
+                openAtMs = open, closeAtMs = close, afterEndAtMs = close + afterWindowMs,
+                expectedShots = 1, // not used by analysis reconstruction
+            )
+        }
+}
+
+/* --------------------------------------------------------------- training -- */
+
+data class CorrectedShot(val offsetMs: Long, val source: ShotSource, val isLate: Boolean)
+
+class TrainingRepository(private val db: AppDatabase) {
+
+    suspend fun startSession(nowEpochMs: Long): Long =
+        db.sessions().insert(SessionEntity(startedAtEpochMs = nowEpochMs))
+
+    /**
+     * Closes a session: stamps the end time, or deletes the row entirely when
+     * nothing was saved into it - abandoned starts must not litter History.
+     */
+    suspend fun closeSession(sessionId: Long, nowEpochMs: Long) {
+        if (db.series().countForSession(sessionId) == 0) {
+            db.sessions().delete(sessionId)
+        } else {
+            db.sessions().byId(sessionId)?.let { db.sessions().update(it.copy(endedAtEpochMs = nowEpochMs)) }
+        }
+    }
+
+    /**
+     * Persists one fired series. All offsets are series-local: 0 = first window
+     * open. Raw detections and the corrected set are stored as distinct rows so
+     * audits can diff them.
+     */
+    suspend fun saveSeries(
+        sessionId: Long,
+        recordedAtEpochMs: Long,
+        event: IssfEvent,
+        kind: SeriesKind,
+        scopeLabel: String,
+        repIndex: Int,
+        repCount: Int,
+        windows: List<WindowInfo>,
+        rawOnsetOffsetsMs: List<Long>,
+        corrected: List<CorrectedShot>,
+        firstShotReactionMs: Long?,
+        verdictText: String,
+        actualElapsedMs: Long?,
+        programBlockId: Long? = null,
+    ): Long {
+        val zero = windows.first().openAtMs
+        val seriesId = db.series().insertSeries(
+            SeriesResultEntity(
+                sessionId = sessionId,
+                recordedAtEpochMs = recordedAtEpochMs,
+                event = event.name,
+                seriesKind = kind.name,
+                scopeLabel = scopeLabel,
+                repIndex = repIndex,
+                repCount = repCount,
+                windowDurationMs = windows.first().nominalDurationMs,
+                windowsPacked = WindowsCodec.pack(windows, zero),
+                actualElapsedMs = actualElapsedMs,
+                expectedShots = windows.sumOf { it.expectedShots },
+                firstShotReactionMs = firstShotReactionMs,
+                verdictText = verdictText,
+                programBlockId = programBlockId,
+            ),
+        )
+        db.series().insertShots(
+            rawOnsetOffsetsMs.map {
+                ShotEntity(seriesId = seriesId, offsetMs = it, source = ShotSource.DETECTED.name, isLate = false, corrected = false)
+            } + corrected.map {
+                ShotEntity(seriesId = seriesId, offsetMs = it.offsetMs, source = it.source.name, isLate = it.isLate, corrected = true)
+            },
+        )
+        return seriesId
+    }
+
+    /** Re-edit after the fact: replaces the corrected set and refreshes caches. */
+    suspend fun updateCorrected(
+        seriesId: Long,
+        corrected: List<CorrectedShot>,
+        firstShotReactionMs: Long?,
+        verdictText: String,
+    ) {
+        db.series().replaceCorrected(
+            seriesId,
+            corrected.map {
+                ShotEntity(seriesId = seriesId, offsetMs = it.offsetMs, source = it.source.name, isLate = it.isLate, corrected = true)
+            },
+        )
+        db.series().seriesById(seriesId)?.let {
+            db.series().updateSeries(it.copy(firstShotReactionMs = firstShotReactionMs, verdictText = verdictText))
+        }
+    }
+
+    fun sessions(): Flow<List<SessionEntity>> = db.sessions().all()
+    fun sessionsWithCounts(): Flow<List<SessionWithCount>> = db.sessions().allWithCounts()
+    fun seriesForSession(sessionId: Long): Flow<List<SeriesResultEntity>> = db.series().bySession(sessionId)
+    suspend fun shots(seriesId: Long, corrected: Boolean): List<ShotEntity> = db.series().shots(seriesId, corrected)
+    suspend fun seriesById(id: Long): SeriesResultEntity? = db.series().seriesById(id)
+
+    /**
+     * Statistics are always REBUILT from corrected shots via the same domain
+     * analyzer that produced the on-the-spot feedback - one code path, no drift.
+     */
+    suspend fun statsPoints(): List<SeriesStatsPoint> =
+        db.series().all().map { s ->
+            val kind = SeriesKind.valueOf(s.seriesKind)
+            val spec = specForKind(kind, s.windowDurationMs, s.expectedShots)
+            val windows = WindowsCodec.unpack(s.windowsPacked)
+            val shots = db.series().shots(s.id, corrected = true).map { it.offsetMs }
+            val analysis = SeriesAnalyzer.analyze(spec, windows, shots)
+            Statistics.point(s.recordedAtEpochMs, kind, s.windowDurationMs, analysis)
+        }
+}
+
+/* --------------------------------------------------------------- settings -- */
+
+class SettingsRepository(private val db: AppDatabase) {
+
+    fun flow(): Flow<SettingsEntity> = db.settings().flow().map { it ?: SettingsEntity() }
+
+    suspend fun get(): SettingsEntity = db.settings().get() ?: SettingsEntity()
+
+    suspend fun update(transform: (SettingsEntity) -> SettingsEntity) {
+        db.settings().upsert(transform(get()))
+    }
+
+    fun timingConfig(s: SettingsEntity, forDryFire: Boolean): TimingConfig = TimingConfig(
+        // Dry fire has nothing to load; default the load phase away there.
+        loadPhaseEnabled = s.loadPhaseEnabled && !forDryFire,
+        loadPhaseMs = s.loadPhaseMs,
+        readyIntervalMs = s.readyIntervalMs,
+        readyJitterEnabled = s.readyJitterEnabled,
+        afterWindowMs = s.afterWindowMs,
+        interSeriesRestMs = if (forDryFire) DRY_FIRE_REST_MS else s.interSeriesRestMs,
+    )
+
+    fun detectorConfig(s: SettingsEntity, forDryFire: Boolean, sampleRate: Int): DetectorConfig =
+        if (forDryFire) {
+            DetectorConfig.dryFire(sampleRate, s.dryFireSensitivity, s.dryNoiseFloorRms)
+        } else {
+            DetectorConfig.liveFire(sampleRate, s.micSensitivity, s.noiseFloorRms)
+                .copy(refractoryMs = s.refractoryMs)
+        }
+
+    private companion object {
+        const val DRY_FIRE_REST_MS = 10_000L
+    }
+}
+
+/* --------------------------------------------------------------- programs -- */
+
+class ProgramRepository(private val db: AppDatabase) {
+
+    fun all(): Flow<List<ProgramEntity>> = db.programs().all()
+    suspend fun blocks(programId: Long): List<ProgramBlockEntity> = db.programs().blocks(programId)
+    suspend fun delete(program: ProgramEntity) = db.programs().deleteProgram(program)
+
+    suspend fun create(name: String, blocks: List<Pair<ScopeParam, Long>>): Long {
+        val id = db.programs().insertProgram(ProgramEntity(name = name, isBuiltIn = false))
+        db.programs().insertBlocks(
+            blocks.mapIndexed { i, (scope, restMs) ->
+                ProgramBlockEntity(programId = id, orderIndex = i, scopeCode = scope.encode(), restMs = restMs)
+            },
+        )
+        return id
+    }
+
+    /** Built-in presets, seeded once. Names are resource keys resolved in the UI. */
+    suspend fun seedBuiltInsIfNeeded() {
+        if (db.programs().builtInCount() > 0) return
+        fun series(event: IssfEvent, kind: SeriesKind, reps: Int) =
+            ScopeParam(event, TrainingScope.IsolatedSeries(kind, reps)).encode()
+        fun dry(windowMs: Long, reps: Int) =
+            ScopeParam(IssfEvent.DRY_FIRE, TrainingScope.DryFire(windowMs, reps)).encode()
+
+        suspend fun seed(nameKey: String, blocks: List<String>) {
+            val id = db.programs().insertProgram(ProgramEntity(name = nameKey, isBuiltIn = true))
+            db.programs().insertBlocks(
+                blocks.mapIndexed { i, code ->
+                    ProgramBlockEntity(programId = id, orderIndex = i, scopeCode = code, restMs = 60_000)
+                },
+            )
+        }
+        seed(
+            "program_rfpm_ladder",
+            listOf(
+                series(IssfEvent.RFPM, SeriesKind.RFPM_8, 2),
+                series(IssfEvent.RFPM, SeriesKind.RFPM_6, 2),
+                series(IssfEvent.RFPM, SeriesKind.RFPM_4, 2),
+            ),
+        )
+        seed("program_rfpm_4s_isolation", listOf(series(IssfEvent.RFPM, SeriesKind.RFPM_4, 6)))
+        seed("program_duel_endurance", listOf(series(IssfEvent.SP, SeriesKind.DUEL, 10)))
+        seed("program_stp_match_sim", listOf(ScopeParam(IssfEvent.STP, TrainingScope.FullMatch).encode()))
+        seed("program_warmup", listOf(dry(IssfRules.RFPM_WINDOW_8_MS, 5), series(IssfEvent.RFPM, SeriesKind.RFPM_8, 2)))
+        seed("program_dryfire_release", listOf(dry(IssfRules.DUEL_FACE_MS, 20)))
+    }
+}

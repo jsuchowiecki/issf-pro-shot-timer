@@ -1,0 +1,363 @@
+package com.proshottimer.service
+
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import com.proshottimer.audio.AudioEngine
+import com.proshottimer.audio.CueTones
+import com.proshottimer.audio.isBluetoothAudioActive
+import com.proshottimer.data.db.SettingsEntity
+import com.proshottimer.data.repo.CorrectedShot
+import com.proshottimer.data.repo.ScopeParam
+import com.proshottimer.data.repo.SettingsRepository
+import com.proshottimer.data.repo.TrainingRepository
+import com.proshottimer.domain.analysis.FeedbackComputer
+import com.proshottimer.domain.analysis.SeriesAnalyzer
+import com.proshottimer.domain.analysis.SeriesFeedback
+import com.proshottimer.domain.detection.CueToneBlanking
+import com.proshottimer.domain.engine.ScheduleBuilder
+import com.proshottimer.domain.engine.SessionPlanner
+import com.proshottimer.domain.engine.WindowInfo
+import com.proshottimer.domain.model.IssfEvent
+import com.proshottimer.domain.model.SeriesSpec
+import com.proshottimer.domain.model.ShotSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** A finished series waiting for review/correction on the post-series screen. */
+data class PendingSeries(
+    val seriesIndex: Int,
+    val spec: SeriesSpec,
+    /** Windows on the schedule timeline. */
+    val windows: List<WindowInfo>,
+    /** Raw detected onsets, series-local ms (0 = first window open). Audit trail, unfiltered. */
+    val rawOnsets: List<Long>,
+    /** Working corrected set, series-local ms. */
+    val corrected: List<CorrectedShot>,
+    val feedback: SeriesFeedback,
+    val micWasAvailable: Boolean,
+)
+
+/**
+ * Owns the whole live training session: schedule, player, detection, audio
+ * focus, persistence handoff. Lives in the AppContainer so it survives
+ * activity recreation; ViewModels only observe and forward intents.
+ */
+class TrainingSessionManager(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val audioEngine: AudioEngine,
+    private val trainingRepo: TrainingRepository,
+    private val settingsRepo: SettingsRepository,
+) {
+    var player: SessionPlayer? = null
+        private set
+    private var detection: ShotDetectionController? = null
+
+    private val _pendingReview = MutableStateFlow<PendingSeries?>(null)
+    val pendingReview: StateFlow<PendingSeries?> = _pendingReview.asStateFlow()
+
+    private val _bluetoothWarning = MutableStateFlow(false)
+    val bluetoothWarning: StateFlow<Boolean> = _bluetoothWarning.asStateFlow()
+
+    private val _micAvailable = MutableStateFlow(true)
+    val micAvailable: StateFlow<Boolean> = _micAvailable.asStateFlow()
+
+    private val _abortReason = MutableStateFlow<String?>(null)
+    val abortReason: StateFlow<String?> = _abortReason.asStateFlow()
+
+    var sessionDbId: Long? = null
+        private set
+    private var settings: SettingsEntity = SettingsEntity()
+    private var focusRequest: AudioFocusRequest? = null
+
+    /** Per-series provenance so program sessions save with the right event/scope. */
+    private var seriesEvents: List<IssfEvent> = emptyList()
+    private var seriesScopeLabels: List<String> = emptyList()
+
+    val isActive: Boolean get() = player != null
+
+    /** @param micPermitted RECORD_AUDIO granted; false = cues-only mode. */
+    suspend fun start(param: ScopeParam, micPermitted: Boolean) {
+        val plan = SessionPlanner.plan(param.event, param.scope)
+        startPlan(
+            plan = plan.map { param.event to it },
+            scopeLabel = param.encode(),
+            dryFire = param.event == IssfEvent.DRY_FIRE,
+            micPermitted = micPermitted,
+        )
+    }
+
+    /**
+     * Runs a program: block plans concatenated into ONE schedule, so the
+     * inter-series rest doubles as the "next block" transition. Dry-fire
+     * detector settings apply only when every block is dry-fire (mixed
+     * programs use the live-fire preset; noted in the README).
+     */
+    suspend fun startProgram(blocks: List<ScopeParam>, micPermitted: Boolean) {
+        val plan = blocks.flatMap { b -> SessionPlanner.plan(b.event, b.scope).map { b.event to it } }
+        val labels = blocks.flatMap { b -> SessionPlanner.plan(b.event, b.scope).map { b.encode() } }
+        startPlan(plan, scopeLabel = null, dryFire = blocks.all { it.event == IssfEvent.DRY_FIRE }, micPermitted, labels)
+    }
+
+    private suspend fun startPlan(
+        plan: List<Pair<IssfEvent, SeriesSpec>>,
+        scopeLabel: String?,
+        dryFire: Boolean,
+        micPermitted: Boolean,
+        labels: List<String>? = null,
+    ) {
+        stop() // defensive: never two sessions at once
+        settings = settingsRepo.get()
+        _abortReason.value = null
+        seriesEvents = plan.map { it.first }
+        seriesScopeLabels = labels ?: List(plan.size) { scopeLabel ?: "" }
+
+        val schedule = ScheduleBuilder.build(
+            plan.map { it.second },
+            settingsRepo.timingConfig(settings, dryFire),
+            seed = System.nanoTime(), // jitter seed; determinism only matters in tests
+        )
+
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        _bluetoothWarning.value = settings.audioCues && audioManager.isBluetoothAudioActive()
+        requestAudioFocus(audioManager)
+        applyMaxVolume(audioManager)
+
+        audioEngine.openOutput()
+        val cueSink = AudioHapticCueSink(context, audioEngine, settings)
+        val p = SessionPlayer(schedule, scope, cueSink)
+        player = p
+
+        val det = ShotDetectionController(audioEngine, scope)
+        detection = det
+
+        sessionDbId = trainingRepo.startSession(System.currentTimeMillis())
+        SessionForegroundService.start(context)
+
+        scope.launch {
+            p.events.collect { event ->
+                when (event) {
+                    is PlayerEvent.SeriesFinished -> onSeriesFinished(event)
+                    is PlayerEvent.SessionFinished -> finishSession()
+                    is PlayerEvent.Aborted -> _abortReason.value = event.reasonKey
+                }
+            }
+        }
+
+        p.start()
+        val micOk = micPermitted && det.start(
+            settingsRepo.detectorConfig(settings, dryFire, audioEngine.sampleRate),
+            p,
+        )
+        _micAvailable.value = micOk
+    }
+
+    private fun onSeriesFinished(event: PlayerEvent.SeriesFinished) {
+        val p = player ?: return
+        val spec = p.schedule.series[event.seriesIndex].spec
+        val zero = event.windows.first().openAtMs
+        val completeAt = p.schedule.series[event.seriesIndex].completeAtMs
+        val all = detection?.onsetsForSeries(event.windows, completeAt).orEmpty()
+
+        // The mic hears our own cue tones/buzz at the window boundaries; drop
+        // onsets inside the scheduled blanking intervals. Raw stays unfiltered.
+        val audible = if (settings.audioCues || settings.hapticCues) {
+            CueToneBlanking.filter(all, CueToneBlanking.ranges(event.windows))
+        } else {
+            all
+        }
+        // Every onset up to its exposure's registration end (close + 1 s) is a
+        // shot the shooter fired; the analyzer flags the post-close ones late,
+        // which the UI shows as OT. Anything past that was never captured.
+        val counted = audible.filter { t ->
+            val w = event.windows.lastOrNull { it.openAtMs <= t } ?: event.windows.first()
+            t <= w.afterEndAtMs
+        }
+
+        val analysis = SeriesAnalyzer.analyze(spec, event.windows, counted)
+        val corrected = analysis.shots.map {
+            CorrectedShot(it.timeMs - zero, ShotSource.DETECTED, it.isLate)
+        }
+        _pendingReview.value = PendingSeries(
+            seriesIndex = event.seriesIndex,
+            spec = spec,
+            windows = event.windows,
+            rawOnsets = all.map { it - zero },
+            corrected = corrected,
+            feedback = FeedbackComputer.compute(spec, analysis),
+            micWasAvailable = _micAvailable.value,
+        )
+    }
+
+    /** Recomputes feedback for an edited shot set (series-local offsets). */
+    fun recompute(pending: PendingSeries, shots: List<CorrectedShot>): PendingSeries {
+        val zero = pending.windows.first().openAtMs
+        val analysis = SeriesAnalyzer.analyze(pending.spec, pending.windows, shots.map { it.offsetMs + zero })
+        // Re-derive late flags from the analyzer, preserving each shot's source.
+        val relabelled = analysis.shots.mapIndexed { i, shot ->
+            CorrectedShot(shot.timeMs - zero, shots.sortedBy { it.offsetMs }[i].source, shot.isLate)
+        }
+        return pending.copy(corrected = relabelled, feedback = FeedbackComputer.compute(pending.spec, analysis))
+    }
+
+    suspend fun saveReviewed(pending: PendingSeries, verdictText: String) {
+        val sessionId = sessionDbId ?: return
+        trainingRepo.saveSeries(
+            sessionId = sessionId,
+            recordedAtEpochMs = System.currentTimeMillis(),
+            event = seriesEvents.getOrElse(pending.seriesIndex) { IssfEvent.RFPM },
+            kind = pending.spec.kind,
+            scopeLabel = seriesScopeLabels.getOrElse(pending.seriesIndex) { "" },
+            repIndex = pending.seriesIndex,
+            repCount = player?.schedule?.series?.size ?: 1,
+            windows = pending.windows,
+            rawOnsetOffsetsMs = pending.rawOnsets,
+            corrected = pending.corrected,
+            firstShotReactionMs = pending.feedback.analysis.firstShotReactionMs,
+            verdictText = verdictText,
+            actualElapsedMs = pending.windows.firstNotNullOfOrNull { it.actualElapsedMs },
+        )
+        closeReview()
+    }
+
+    /** Discard = keep nothing, continue the session. */
+    fun closeReview() {
+        _pendingReview.value = null
+        player?.continueAfterReview()
+    }
+
+    private suspend fun finishSession() {
+        sessionDbId?.let { trainingRepo.closeSession(it, System.currentTimeMillis()) }
+    }
+
+    /**
+     * App went to background (or a call took over). Mid-window this aborts the
+     * series loudly - a window timed while invisible is a corrupted result.
+     * Anywhere else it just pauses.
+     */
+    fun onAppBackgrounded() {
+        val p = player ?: return
+        when (p.state.value.phase) {
+            RangePhase.OPEN, RangePhase.TAIL, RangePhase.READY ->
+                p.abort("abort_backgrounded")
+            RangePhase.LOAD, RangePhase.REST -> p.pause()
+            else -> Unit
+        }
+    }
+
+    fun stop() {
+        player?.stop()
+        detection?.stop()
+        audioEngine.closeOutput()
+        abandonAudioFocus()
+        restoreVolume()
+        // Close the DB session on ANY exit (Stop button, leaving range mode),
+        // not only on full completion - otherwise History shows "in progress"
+        // forever and abandoned starts pile up as empty rows.
+        sessionDbId?.let { sid ->
+            scope.launch { trainingRepo.closeSession(sid, System.currentTimeMillis()) }
+        }
+        player = null
+        detection = null
+        _pendingReview.value = null
+        seriesEvents = emptyList()
+        seriesScopeLabels = emptyList()
+        sessionDbId = null
+        SessionForegroundService.stop(context)
+    }
+
+    /* ----------------------------------------------------- volume override */
+
+    private var savedVolume: Int? = null
+
+    private fun applyMaxVolume(audioManager: AudioManager) {
+        if (!settings.audioCues || !settings.maxVolumeOverride) return
+        savedVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        audioManager.setStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+            0,
+        )
+    }
+
+    private fun restoreVolume() {
+        savedVolume?.let {
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0)
+        }
+        savedVolume = null
+    }
+
+    /* ----------------------------------------------------------- audio focus */
+
+    private fun requestAudioFocus(audioManager: AudioManager) {
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            .setOnAudioFocusChangeListener { change ->
+                // A phone call (or another app) took audio. Cues keep firing
+                // visually; if a window is open we abort rather than let an
+                // inaudible/interrupted series produce a wrong result.
+                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                    onAppBackgrounded()
+                }
+            }
+            .build()
+        focusRequest = request
+        audioManager.requestAudioFocus(request)
+    }
+
+    private fun abandonAudioFocus() {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        focusRequest = null
+    }
+}
+
+/** Secondary cue channels: tones + vibration, gated by settings toggles. */
+class AudioHapticCueSink(
+    context: Context,
+    private val engine: AudioEngine,
+    private val settings: SettingsEntity,
+) : CueSink {
+    private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
+        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    }
+
+    override fun onWindowOpen() {
+        if (settings.audioCues) engine.playTone(CueTones.OPEN_FREQ_HZ, CueTones.OPEN_MS, CueTones.AMPLITUDE)
+        if (settings.hapticCues) buzz(120)
+    }
+
+    override fun onWindowClose() {
+        if (settings.audioCues) engine.playTone(CueTones.CLOSE_FREQ_HZ, CueTones.CLOSE_MS, CueTones.AMPLITUDE)
+        // Short buzz for the same reason as the short close tone: the vibration
+        // motor is mic-audible and blanks OT detection while it runs.
+        if (settings.hapticCues) buzz(120)
+    }
+
+    override fun onPrep() {
+        if (settings.audioCues) engine.playTone(CueTones.PREP_FREQ_HZ, CueTones.PREP_MS, CueTones.AMPLITUDE * 0.6f)
+    }
+
+    private fun buzz(ms: Long) {
+        vibrator?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+    }
+}

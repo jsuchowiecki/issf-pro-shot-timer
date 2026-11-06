@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ISSF Pro Shot Timer</string>
+    <string name="ok">OK</string>
+
+    <!-- Ekran główny -->
+    <string name="event_rfpm">Pistolet szybkostrzelny 25 m</string>
+    <string name="event_rfpm_sub">Serie 8 / 6 / 4 s</string>
+    <string name="event_stp">Pistolet standardowy 25 m</string>
+    <string name="event_stp_sub">Serie 150 / 20 / 10 s</string>
+    <string name="event_cfp">Pistolet centralnego zapłonu 25 m</string>
+    <string name="event_cfp_sub">Część dokładna + szybka</string>
+    <string name="event_sp">Pistolet sportowy 25 m</string>
+    <string name="event_sp_sub">Część dokładna + szybka (.22 LR)</string>
+    <string name="event_dry_fire">Trening „na sucho”</string>
+    <string name="event_dry_fire_sub">Pojedynczy strzał — praca na spuście</string>
+    <string name="home_programs">Programy</string>
+    <string name="home_history">Historia</string>
+    <string name="home_stats">Statystyki</string>
+    <string name="home_settings">Ustawienia</string>
+
+    <!-- Wybór zakresu -->
+    <string name="scope_pick_hint">Wybierz, co trenujesz, i naciśnij Start.</string>
+    <string name="scope_8s">Seria 8 s</string>
+    <string name="scope_6s">Seria 6 s</string>
+    <string name="scope_4s">Seria 4 s</string>
+    <string name="scope_150s">Seria 150 s</string>
+    <string name="scope_20s">Seria 20 s</string>
+    <string name="scope_10s">Seria 10 s</string>
+    <string name="scope_stage">Półmecz (8,8,6,6,4,4)</string>
+    <string name="scope_stage_20">Etap · 20 s ×4</string>
+    <string name="scope_stage_10">Etap · 10 s ×4</string>
+    <string name="scope_precision_series">Seria dokładna (300 s)</string>
+    <string name="scope_duel_series">Seria szybka (3 s / 7 s ×5)</string>
+    <string name="scope_precision_stage">Część dokładna (6 × 300 s)</string>
+    <string name="scope_duel_stage">Część szybka (6 serii)</string>
+    <string name="scope_match">Pełny mecz</string>
+    <string name="scope_custom">Własny czas</string>
+    <string name="scope_dry_3s">Okno 3 s (seria szybka)</string>
+    <string name="scope_dry_4s">Okno 4 s (RFPM)</string>
+    <string name="scope_dry_6s">Okno 6 s (RFPM)</string>
+    <string name="scope_dry_8s">Okno 8 s (RFPM)</string>
+    <string name="scope_dry_custom">Własne okno</string>
+    <string name="scope_reps">Powtórzenia</string>
+    <string name="scope_custom_seconds">Okno (sekundy)</string>
+    <string name="scope_custom_shots">Strzały</string>
+    <string name="scope_start">START</string>
+
+    <!-- Tryb strzelnicy -->
+    <string name="range_preparing">Przygotowanie…</string>
+    <string name="range_progress">Seria %1$d z %2$d</string>
+    <string name="range_exposure">Ukazanie %1$d z %2$d</string>
+    <string name="range_ready_45">GOTÓW — ramię 45°</string>
+    <string name="range_pause">Pauza</string>
+    <string name="range_resume">Wznów</string>
+    <string name="range_advance">Dalej</string>
+    <string name="range_stop">Stop</string>
+    <string name="range_begin_series">START SERII</string>
+    <string name="range_bt_warning">Dźwięk Bluetooth może się spóźniać — patrz na ekran</string>
+    <string name="range_cues_only">Brak mikrofonu — tylko sygnały, bez detekcji strzałów</string>
+    <string name="phase_armed">GOTOWY DO STARTU</string>
+    <string name="phase_load">ŁADUJ</string>
+    <string name="phase_ready">GOTÓW</string>
+    <string name="phase_fire">OGNIA</string>
+    <string name="phase_closed">KONIEC</string>
+    <string name="phase_rest">PRZERWA</string>
+    <string name="phase_review">PODGLĄD</string>
+    <string name="phase_paused">PAUZA</string>
+    <string name="phase_done">KONIEC</string>
+    <string name="phase_aborted">PRZERWANO</string>
+    <string name="phase_wait">CZEKAJ</string>
+    <string name="abort_title">Seria przerwana</string>
+    <string name="abort_backgrounded">Aplikacja straciła ekran w trakcie okna (połączenie lub tło). Seria została przerwana, aby nie zapisać błędnego wyniku.</string>
+    <string name="abort_generic">Seria została przerwana.</string>
+
+    <!-- Podgląd / informacja zwrotna -->
+    <string name="review_title">Seria %1$d — podgląd</string>
+    <string name="review_count_mismatch">Wykryto %1$d strzałów, oczekiwano %2$d — popraw poniżej</string>
+    <string name="review_no_mic">Brak detekcji w tej serii (mikrofon niedostępny). Możesz dodać strzały ręcznie.</string>
+    <string name="review_timeline_hint">Dotknij strzał, aby zaznaczyć. Przeciągnij, aby przesunąć. Zielone = okno, czerwone = OT.</string>
+    <string name="review_add_shot">Dodaj strzał</string>
+    <string name="review_delete_shot">Usuń strzał</string>
+    <string name="review_undo">Cofnij</string>
+    <string name="review_detection_limits">Uwaga: detekcja akustyczna nie odróżnia Twoich strzałów od sąsiednich stanowisk; w pogłosowych halach może dublować. Popraw przed zapisem.</string>
+    <string name="review_save">Zapisz</string>
+    <string name="review_discard">Odrzuć</string>
+    <string name="metric_reaction">Reakcja do 1. strzału</string>
+    <string name="metric_splits">Interwały</string>
+    <string name="metric_split_sd">Równość interwałów (SD)</string>
+    <string name="metric_fast_slow">Najszybszy / najwolniejszy interwał</string>
+    <string name="metric_margin">Zapas po ostatnim strzale</string>
+    <string name="metric_time_used">Łączny czas</string>
+    <string name="metric_exposure_n">Reakcja, ukazanie %1$d</string>
+    <string name="metric_reaction_spread">Rozrzut reakcji</string>
+    <string name="metric_miss">brak strzału</string>
+    <string name="metric_ot">OT (po czasie)</string>
+    <string name="verdict_clean_consistent">Wszystkie strzały w oknie, równy rytm</string>
+    <string name="verdict_clean_uneven">Wszystkie strzały w oknie, nierówny rytm (SD %1$s)</string>
+    <string name="verdict_late">Strzał %1$d OT o %2$s</string>
+    <string name="verdict_early">Strzał %1$d za wcześnie o %2$s</string>
+    <string name="verdict_shortfall">Wykryto %1$d z %2$d strzałów — rytm nieobliczony</string>
+    <string name="verdict_surplus">Wykryto %1$d strzałów, oczekiwano %2$d — usuń nadmiarowe</string>
+    <string name="verdict_dry_multi">Wykryto %1$d impulsów — prawdopodobnie hałas lub odbicie, wskaż właściwy</string>
+    <string name="verdict_no_shot">Nie wykryto strzału</string>
+    <string name="verdict_duel_missed">Nietrafione ukazania: %1$d z %2$d</string>
+    <string name="verdict_duel_clean">Wszystkie 5 ukazań trafione, rozrzut reakcji %1$s</string>
+
+    <!-- Programy -->
+    <string name="programs_title">Programy</string>
+    <string name="programs_new">Nowy program</string>
+    <string name="programs_run">Uruchom</string>
+    <string name="programs_delete">Usuń</string>
+    <string name="program_rfpm_ladder">Drabinka RFPM 8→6→4</string>
+    <string name="program_rfpm_4s_isolation">Izolacja RFPM 4 s</string>
+    <string name="program_duel_endurance">Wytrzymałość — seria szybka</string>
+    <string name="program_stp_match_sim">Symulacja meczu standardowego</string>
+    <string name="program_warmup">Rozgrzewka</string>
+    <string name="program_dryfire_release">Praca na spuście „na sucho”</string>
+    <string name="builder_title">Nowy program</string>
+    <string name="builder_name">Nazwa programu</string>
+    <string name="builder_add_block">Dodaj blok</string>
+    <string name="builder_save">Zapisz program</string>
+
+    <!-- Historia / statystyki -->
+    <string name="history_title">Historia</string>
+    <string name="history_empty">Brak sesji.</string>
+    <string name="history_in_progress">W trakcie</string>
+    <string name="session_detail_title">Sesja</string>
+    <string name="series_rep">powt. %1$d z %2$d</string>
+    <string name="series_advanced">Zakończono wcześniej po %1$s</string>
+    <string name="stats_title">Statystyki</string>
+    <string name="stats_empty">Najpierw wykonaj serie.</string>
+    <string name="stats_avg_split">Średni interwał</string>
+    <string name="stats_split_sd">Równość interwałów (SD)</string>
+    <string name="stats_avg_reaction">Średnia reakcja do 1. strzału</string>
+    <string name="stats_in_window">Strzały w oknie</string>
+    <string name="stats_reaction_sd">Równość reakcji (SD)</string>
+
+    <!-- Ustawienia -->
+    <string name="settings_title">Ustawienia</string>
+    <string name="settings_detection">Detekcja strzałów</string>
+    <string name="settings_sensitivity_hint">Wyższa czułość słyszy cichsze strzały, ale zwiększa fałszywe detekcje. Kalibruj w docelowym pomieszczeniu i poprawiaj po każdej serii.</string>
+    <string name="settings_mic_sensitivity">Czułość (ostra amunicja): %1$d%%</string>
+    <string name="settings_dry_sensitivity">Czułość („na sucho”): %1$d%%</string>
+    <string name="settings_calibrate_live">Kalibruj tło (ostra)</string>
+    <string name="settings_calibrate_dry">Kalibruj tło (na sucho)</string>
+    <string name="settings_calibrating">Nasłuchiwanie…</string>
+    <string name="settings_refractory">Okres martwy: %1$d ms</string>
+    <string name="settings_refractory_hint">Ignoruje powtórne dźwięki tak szybko po strzale. Na 25 m odgłos trafienia w tarczę wraca po ok. 150 ms — poniżej 300 ms zostaje policzony jako drugi strzał.</string>
+    <string name="caliber_22">.22 LR</string>
+    <string name="caliber_centre">Centralny zapłon</string>
+    <string name="caliber_dry">Na sucho</string>
+    <string name="settings_cues">Sygnały</string>
+    <string name="settings_audio_cues">Sygnały dźwiękowe</string>
+    <string name="settings_haptic_cues">Wibracja</string>
+    <string name="settings_max_volume">Wymuś maksymalną głośność</string>
+    <string name="settings_cues_hint">W ochronnikach słuchu tony i tak są niesłyszalne — prawdziwym sygnałem jest ekran. Wyłączenie sygnałów usuwa wygłuszenie detekcji przy krawędziach okna i pozwala wykryć strzały OT tuż po zamknięciu.</string>
+    <string name="settings_timing">Czasy</string>
+    <string name="settings_ready_interval">Interwał gotowości: %1$.1f s</string>
+    <string name="settings_ready_jitter">Losuj interwał gotowości ±1 s</string>
+    <string name="settings_load_phase">Faza ładowania przed serią</string>
+    <string name="settings_load_phase_length">Czas ładowania: %1$d s</string>
+    <string name="settings_rest">Przerwa między seriami: %1$d s</string>
+    <string name="settings_language">Język</string>
+    <string name="lang_system">Systemowy</string>
+    <string name="lang_en">English</string>
+    <string name="lang_pl">Polski</string>
+
+    <!-- Etykiety typów serii (wspólne dla programów, historii, statystyk) -->
+    <string name="kind_rfpm_8">RFPM 8 s</string>
+    <string name="kind_rfpm_6">RFPM 6 s</string>
+    <string name="kind_rfpm_4">RFPM 4 s</string>
+    <string name="kind_stp_150">STP 150 s</string>
+    <string name="kind_stp_20">STP 20 s</string>
+    <string name="kind_stp_10">STP 10 s</string>
+    <string name="kind_precision">Dokładna 300 s</string>
+    <string name="kind_duel">Szybka 3 s</string>
+    <string name="kind_dry">Na sucho</string>
+    <string name="kind_custom">Własny</string>
+    <string name="label_match">Pełny mecz</string>
+    <string name="label_stage">Etap</string>
+    <string name="label_reps">×%1$d</string>
+    <string name="label_dry_window">Na sucho %1$.1f s</string>
+
+    <!-- Potwierdzenie zakończenia -->
+    <string name="stop_confirm_title">Zakończyć sesję?</string>
+    <string name="stop_confirm_text">Zapisane serie pozostaną. Pozostałe serie nie zostaną wykonane.</string>
+    <string name="stop_confirm_end">Zakończ</string>
+    <string name="stop_confirm_keep">Trenuj dalej</string>
+
+    <!-- Przypomnienie o kalibracji „na sucho” -->
+    <string name="calib_nudge_title">Skalibruj detekcję „na sucho”</string>
+    <string name="calib_nudge_text">Strzał „na sucho” jest cichy. Najpierw skalibruj tło w tym pomieszczeniu, inaczej detekcja będzie zgłaszać fałszywe strzały.</string>
+    <string name="calib_nudge_go">Kalibruj</string>
+    <string name="calib_nudge_skip">Kontynuuj mimo to</string>
+
+    <!-- Podgląd — dodatki -->
+
+    <!-- Historia -->
+    <plurals name="series_count">
+        <item quantity="one">%1$d zapisana seria</item>
+        <item quantity="few">%1$d zapisane serie</item>
+        <item quantity="many">%1$d zapisanych serii</item>
+        <item quantity="other">%1$d zapisanej serii</item>
+    </plurals>
+
+    <!-- Usługa -->
+    <string name="notification_channel">Sesja treningowa</string>
+    <string name="notification_session_running">Trwa sesja treningowa — pomiar czasu chroniony</string>
+</resources>

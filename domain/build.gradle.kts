@@ -1,0 +1,25 @@
+// Pure JVM module: the timing engine, models, analysis, detection DSP and statistics.
+// No Android imports allowed here — everything is unit-testable without an emulator.
+plugins {
+    id("org.jetbrains.kotlin.jvm")
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+dependencies {
+    testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
+    // Forward the golden-file record flag into the forked test JVM:
+    //   ./gradlew :domain:test -Dgolden.record=true
+    System.getProperty("golden.record")?.let { systemProperty("golden.record", it) }
+    testLogging {
+        events("failed", "skipped")
+        showStandardStreams = false
+    }
+}

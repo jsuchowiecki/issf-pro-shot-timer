@@ -1,0 +1,376 @@
+package com.proshottimer.ui.review
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.proshottimer.R
+import com.proshottimer.data.repo.CorrectedShot
+import com.proshottimer.domain.analysis.Verdict
+import com.proshottimer.domain.model.SeriesKind
+import com.proshottimer.domain.model.ShotSource
+import com.proshottimer.service.PendingSeries
+import com.proshottimer.service.TrainingSessionManager
+import com.proshottimer.ui.theme.RangeColors
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToLong
+
+/**
+ * Post-series screen: mode-aware feedback + the mandatory manual-correction
+ * timeline. Auto-detected shots are editable, never authoritative (spec 4.3):
+ * everything shown recomputes live from the edited set, and Save persists the
+ * corrected data that all statistics derive from.
+ */
+@Composable
+fun ReviewSheet(
+    pending: PendingSeries,
+    manager: TrainingSessionManager,
+    onClosed: () -> Unit,
+) {
+    var current by remember(pending.seriesIndex) { mutableStateOf(pending) }
+    var selectedShot by remember(pending.seriesIndex) { mutableIntStateOf(-1) }
+    val scope = rememberCoroutineScope()
+
+    // Undo history of corrected-shot sets. Deleting a real shot by accident is
+    // easy with gloves on, and recompute() is pure, so a stack of snapshots is
+    // all that is needed to make every edit reversible.
+    val undoStack = remember(pending.seriesIndex) { mutableStateListOf<List<CorrectedShot>>() }
+
+    fun pushUndo() {
+        undoStack.add(current.corrected)
+        if (undoStack.size > MAX_UNDO) undoStack.removeAt(0)
+    }
+
+    fun edit(shots: List<CorrectedShot>) {
+        current = manager.recompute(current, shots)
+        if (selectedShot >= shots.size) selectedShot = shots.size - 1
+    }
+
+    val analysis = current.feedback.analysis
+    val verdictText = verdictText(current.feedback.verdict)
+
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                stringResource(R.string.review_title, pending.seriesIndex + 1),
+                style = MaterialTheme.typography.headlineSmall,
+            )
+
+            // Detected-vs-expected: prominent, never blocking (spec 7).
+            if (analysis.countMismatch || !pending.micWasAvailable) {
+                Surface(color = Color(0x33FFC400)) {
+                    Text(
+                        text = if (!pending.micWasAvailable) {
+                            stringResource(R.string.review_no_mic)
+                        } else {
+                            stringResource(R.string.review_count_mismatch, analysis.shotCount, analysis.expectedShots)
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(12.dp).fillMaxWidth(),
+                    )
+                }
+            }
+
+            Text(verdictText, style = MaterialTheme.typography.titleLarge)
+
+            FeedbackMetrics(current)
+
+            Text(stringResource(R.string.review_timeline_hint), color = MaterialTheme.colorScheme.secondary)
+            ShotTimeline(
+                pending = current,
+                selected = selectedShot,
+                onSelect = { selectedShot = it },
+                // One snapshot per drag gesture, not per pointer delta.
+                onNudgeStart = { pushUndo() },
+                onNudge = { index, newOffset ->
+                    edit(
+                        current.corrected.mapIndexed { i, s ->
+                            if (i == index) CorrectedShot(newOffset, ShotSource.ADJUSTED, s.isLate) else s
+                        },
+                    )
+                },
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = {
+                    // Adds a shot mid-window of the first un-filled exposure.
+                    val zero = current.windows.first().openAtMs
+                    val target = current.windows.firstOrNull { w ->
+                        current.corrected.none { it.offsetMs + zero in w.openAtMs..w.closeAtMs }
+                    } ?: current.windows.first()
+                    val offset = (target.openAtMs + target.nominalDurationMs / 2) - zero
+                    pushUndo()
+                    edit(current.corrected + CorrectedShot(offset, ShotSource.ADDED, isLate = false))
+                }) { Text(stringResource(R.string.review_add_shot)) }
+
+                OutlinedButton(
+                    onClick = {
+                        if (selectedShot in current.corrected.indices) {
+                            pushUndo()
+                            edit(current.corrected.filterIndexed { i, _ -> i != selectedShot })
+                            selectedShot = -1
+                        }
+                    },
+                    enabled = selectedShot >= 0,
+                ) { Text(stringResource(R.string.review_delete_shot)) }
+
+                OutlinedButton(
+                    onClick = { edit(undoStack.removeAt(undoStack.lastIndex)) },
+                    enabled = undoStack.isNotEmpty(),
+                ) { Text(stringResource(R.string.review_undo)) }
+            }
+
+            Text(stringResource(R.string.review_detection_limits), style = MaterialTheme.typography.bodySmall)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = {
+                        manager.closeReview()
+                        onClosed()
+                    },
+                    modifier = Modifier.weight(1f).height(64.dp),
+                ) { Text(stringResource(R.string.review_discard)) }
+                Button(
+                    onClick = {
+                        scope.launch {
+                            manager.saveReviewed(current, verdictText)
+                            onClosed()
+                        }
+                    },
+                    modifier = Modifier.weight(1f).height(64.dp),
+                ) { Text(stringResource(R.string.review_save)) }
+            }
+        }
+    }
+}
+
+/** Mode-aware metric rows (spec 11), all from the corrected analysis. */
+@Composable
+private fun FeedbackMetrics(pending: PendingSeries) {
+    val a = pending.feedback.analysis
+    val f = pending.feedback
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        a.firstShotReactionMs?.let {
+            MetricRow(stringResource(R.string.metric_reaction), formatSeconds(it))
+        }
+        // OT (over time): every shot past its window close, with how late it was.
+        // Text rather than a canvas glyph - range-readable and no TextMeasurer.
+        val otShots = a.shots.withIndex().filter { it.value.isLate }
+        if (otShots.isNotEmpty()) {
+            MetricRow(
+                stringResource(R.string.metric_ot),
+                otShots.joinToString("  ") { (i, shot) ->
+                    val over = shot.offsetFromOpenMs - pending.spec.exposures[shot.exposure].openMs
+                    "#${i + 1} +${formatSeconds(over)}"
+                },
+            )
+        }
+        when (pending.spec.kind) {
+            SeriesKind.DUEL -> {
+                a.perExposure.forEach { e ->
+                    MetricRow(
+                        stringResource(R.string.metric_exposure_n, e.exposure + 1),
+                        e.reactionMs?.let { formatSeconds(it) } ?: stringResource(R.string.metric_miss),
+                    )
+                }
+                f.duelReactionSpreadMs?.let {
+                    MetricRow(stringResource(R.string.metric_reaction_spread), formatSeconds(it))
+                }
+            }
+            SeriesKind.DRY_FIRE -> Unit // reaction row above is the whole story
+            else -> {
+                if (a.splits.isNotEmpty()) {
+                    MetricRow(
+                        stringResource(R.string.metric_splits),
+                        a.splits.joinToString("  ") { formatSeconds(it) },
+                    )
+                }
+                a.splitStdDevMs?.let {
+                    MetricRow(stringResource(R.string.metric_split_sd), formatSeconds(it.roundToLong()))
+                }
+                f.fastestSplitMs?.let { fastest ->
+                    MetricRow(
+                        stringResource(R.string.metric_fast_slow),
+                        "${formatSeconds(fastest)} / ${formatSeconds(f.slowestSplitMs ?: fastest)}",
+                    )
+                }
+                a.timeMarginMs?.let {
+                    MetricRow(stringResource(R.string.metric_margin), formatSeconds(it))
+                }
+                a.totalTimeUsedMs?.let {
+                    MetricRow(stringResource(R.string.metric_time_used), formatSeconds(it))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
+        Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/**
+ * The correction timeline: window segments in green over a red closed track,
+ * shot markers as vertical lozenges. Tap selects, horizontal drag nudges.
+ */
+@Composable
+private fun ShotTimeline(
+    pending: PendingSeries,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onNudgeStart: () -> Unit,
+    onNudge: (index: Int, newOffsetMs: Long) -> Unit,
+) {
+    val zero = pending.windows.first().openAtMs
+    val start = -500L
+    // Span covers the full extended listen tail so registered-only ghosts show.
+    val end = pending.windows.last().closeAtMs - zero + 1_100L
+    val span = (end - start).toFloat()
+
+    fun msToX(ms: Long, width: Float) = (ms - start) / span * width
+    fun xToMs(x: Float, width: Float) = (x / width * span + start).roundToLong()
+
+    var dragIndex by remember { mutableIntStateOf(-1) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(96.dp)
+            .background(MaterialTheme.colorScheme.surface)
+            .pointerInput(pending.corrected) {
+                detectTapGestures { tap ->
+                    val width = size.width.toFloat()
+                    val nearest = pending.corrected.withIndex()
+                        .minByOrNull { abs(msToX(it.value.offsetMs, width) - tap.x) }
+                    if (nearest != null && abs(msToX(nearest.value.offsetMs, width) - tap.x) < 48f) {
+                        onSelect(nearest.index)
+                    }
+                }
+            }
+            .pointerInput(pending.corrected) {
+                detectDragGestures(
+                    onDragStart = { down ->
+                        val width = size.width.toFloat()
+                        val nearest = pending.corrected.withIndex()
+                            .minByOrNull { abs(msToX(it.value.offsetMs, width) - down.x) }
+                        dragIndex = if (nearest != null &&
+                            abs(msToX(nearest.value.offsetMs, width) - down.x) < 64f
+                        ) nearest.index else -1
+                        if (dragIndex >= 0) {
+                            onSelect(dragIndex)
+                            onNudgeStart()
+                        }
+                    },
+                    onDragEnd = { dragIndex = -1 },
+                    onDrag = { change, _ ->
+                        if (dragIndex >= 0) {
+                            val width = size.width.toFloat()
+                            onNudge(dragIndex, xToMs(change.position.x, width).coerceIn(start, end))
+                        }
+                    },
+                )
+            },
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val trackTop = size.height * 0.35f
+            val trackHeight = size.height * 0.3f
+            // Closed track
+            drawRoundRect(
+                color = RangeColors.Closed.copy(alpha = 0.4f),
+                topLeft = Offset(0f, trackTop),
+                size = Size(size.width, trackHeight),
+                cornerRadius = CornerRadius(6f),
+            )
+            // Open windows
+            pending.windows.forEach { w ->
+                val x0 = msToX(w.openAtMs - zero, size.width)
+                val x1 = msToX(w.closeAtMs - zero, size.width)
+                drawRect(
+                    color = RangeColors.Open.copy(alpha = 0.65f),
+                    topLeft = Offset(x0, trackTop),
+                    size = Size(x1 - x0, trackHeight),
+                )
+            }
+            // Shots. Early and OT (late) are both misses under ISSF rules - both red.
+            pending.corrected.forEachIndexed { i, shot ->
+                val x = msToX(shot.offsetMs, size.width)
+                val color = when {
+                    i == selected -> RangeColors.ReadyAccent
+                    shot.isLate || shot.offsetMs < 0 -> RangeColors.Closed
+                    else -> Color.White
+                }
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(x - 5f, size.height * 0.15f),
+                    size = Size(10f, size.height * 0.7f),
+                    cornerRadius = CornerRadius(4f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun verdictText(verdict: Verdict): String = when (verdict) {
+    is Verdict.CleanConsistent -> stringResource(R.string.verdict_clean_consistent)
+    is Verdict.CleanButUneven -> stringResource(R.string.verdict_clean_uneven, formatSeconds(verdict.splitStdDevMs.roundToLong()))
+    is Verdict.LateShot -> stringResource(R.string.verdict_late, verdict.shotNumber, formatSeconds(verdict.lateByMs))
+    is Verdict.EarlyShot -> stringResource(R.string.verdict_early, verdict.shotNumber, formatSeconds(verdict.earlyByMs))
+    is Verdict.Shortfall -> stringResource(R.string.verdict_shortfall, verdict.detected, verdict.expected)
+    is Verdict.Surplus -> stringResource(R.string.verdict_surplus, verdict.detected, verdict.expected)
+    is Verdict.DryFireMultipleOnsets -> stringResource(R.string.verdict_dry_multi, verdict.detected)
+    is Verdict.NoShotDetected -> stringResource(R.string.verdict_no_shot)
+    is Verdict.DuelMissedExposures -> stringResource(R.string.verdict_duel_missed, verdict.missed, verdict.outOf)
+    is Verdict.DuelClean -> stringResource(R.string.verdict_duel_clean, formatSeconds(verdict.reactionSpreadMs))
+}
+
+/** 1.234 s style, always ms precision - these are the numbers shooters compare. */
+fun formatSeconds(ms: Long): String = "%.3f s".format(ms / 1000.0)
+
+/** Deep enough to walk back a correction session, shallow enough to stay honest. */
+private const val MAX_UNDO = 20

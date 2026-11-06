@@ -1,0 +1,239 @@
+package com.proshottimer.data.db
+
+import android.content.Context
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Delete
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.flow.Flow
+
+/* --------------------------------------------------------------- entities -- */
+
+@Entity(tableName = "sessions")
+data class SessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val startedAtEpochMs: Long,
+    val endedAtEpochMs: Long? = null,
+    val note: String? = null,
+)
+
+/**
+ * One fired series. Scheduled window boundaries are stored per exposure in
+ * [windowsPacked] ("openMs:closeMs;..." on the series-local timeline, 0 = first
+ * open minus reaction context) so duel series stay fully auditable.
+ */
+@Entity(
+    tableName = "series_results",
+    foreignKeys = [ForeignKey(SessionEntity::class, ["id"], ["sessionId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("sessionId")],
+)
+data class SeriesResultEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sessionId: Long,
+    val recordedAtEpochMs: Long,
+    val event: String,          // IssfEvent name
+    val seriesKind: String,     // SeriesKind name
+    val scopeLabel: String,     // human-readable scope, e.g. "RFPM_6 x5"
+    val repIndex: Int,
+    val repCount: Int,
+    val windowDurationMs: Long,
+    /** "open:close;open:close" - ms offsets from series start; audit trail. */
+    val windowsPacked: String,
+    /** Set when the shooter manually advanced: real open-to-close time. */
+    val actualElapsedMs: Long? = null,
+    val expectedShots: Int,
+    val firstShotReactionMs: Long? = null,
+    /** Cached verdict for list display; full feedback is recomputed from shots. */
+    val verdictText: String,
+    val programBlockId: Long? = null,
+)
+
+/**
+ * Shot timestamps, ms from the series' first window open. Raw detections
+ * (corrected = false) are immutable audit data; the corrected set
+ * (corrected = true) is what feedback and statistics use.
+ */
+@Entity(
+    tableName = "shots",
+    foreignKeys = [ForeignKey(SeriesResultEntity::class, ["id"], ["seriesId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("seriesId")],
+)
+data class ShotEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val seriesId: Long,
+    val offsetMs: Long,
+    val source: String, // ShotSource name
+    val isLate: Boolean,
+    val corrected: Boolean,
+)
+
+@Entity(tableName = "programs")
+data class ProgramEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val isBuiltIn: Boolean,
+)
+
+@Entity(
+    tableName = "program_blocks",
+    foreignKeys = [ForeignKey(ProgramEntity::class, ["id"], ["programId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("programId")],
+)
+data class ProgramBlockEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val programId: Long,
+    val orderIndex: Int,
+    /** Compact scope encoding, same format the nav layer uses (ScopeParam). */
+    val scopeCode: String,
+    val restMs: Long,
+    val note: String? = null,
+)
+
+/** Single-row settings table (id fixed to 1). */
+@Entity(tableName = "settings")
+data class SettingsEntity(
+    @PrimaryKey val id: Int = 1,
+    val micSensitivity: Float = 0.5f,
+    val dryFireSensitivity: Float = 0.8f,
+    /** Set once the user has ever run the dry-fire ambient calibration; gates the first-run nudge. */
+    @ColumnInfo(defaultValue = "0")
+    val dryCalibrated: Boolean = false,
+    val noiseFloorRms: Float = 0.002f,
+    val dryNoiseFloorRms: Float = 0.002f,
+    val caliberPreset: String = "RIMFIRE_22",
+    val audioCues: Boolean = true,
+    val hapticCues: Boolean = true,
+    val maxVolumeOverride: Boolean = false,
+    val readyIntervalMs: Long = 7_000,
+    val readyJitterEnabled: Boolean = false,
+    /** Post-close registration window; onsets in it are OT shots. */
+    val afterWindowMs: Long = 1_000,
+    /** See DetectorConfig.LIVE_FIRE_REFRACTORY_MS for why 300. */
+    val refractoryMs: Int = 300,
+    val interSeriesRestMs: Long = 30_000,
+    val loadPhaseEnabled: Boolean = true,
+    val loadPhaseMs: Long = 60_000,
+    /** "system", "en" or "pl". */
+    val language: String = "system",
+)
+
+/* ------------------------------------------------------------------- DAOs -- */
+
+/** A session row plus how many series were saved into it (History list display). */
+data class SessionWithCount(
+    @Embedded val session: SessionEntity,
+    val seriesCount: Int,
+)
+
+@Dao
+interface SessionDao {
+    @Insert suspend fun insert(session: SessionEntity): Long
+    @Update suspend fun update(session: SessionEntity)
+    @Query("SELECT * FROM sessions ORDER BY startedAtEpochMs DESC") fun all(): Flow<List<SessionEntity>>
+    @Query(
+        "SELECT sessions.*, (SELECT COUNT(*) FROM series_results WHERE series_results.sessionId = sessions.id) " +
+            "AS seriesCount FROM sessions ORDER BY startedAtEpochMs DESC",
+    )
+    fun allWithCounts(): Flow<List<SessionWithCount>>
+    @Query("SELECT * FROM sessions WHERE id = :id") suspend fun byId(id: Long): SessionEntity?
+    @Query("DELETE FROM sessions WHERE id = :id") suspend fun delete(id: Long)
+}
+
+@Dao
+interface SeriesDao {
+    @Insert suspend fun insertSeries(series: SeriesResultEntity): Long
+    @Insert suspend fun insertShots(shots: List<ShotEntity>)
+    @Query("SELECT * FROM series_results WHERE sessionId = :sessionId ORDER BY id")
+    fun bySession(sessionId: Long): Flow<List<SeriesResultEntity>>
+    @Query("SELECT * FROM series_results ORDER BY recordedAtEpochMs") suspend fun all(): List<SeriesResultEntity>
+    @Query("SELECT * FROM shots WHERE seriesId = :seriesId AND corrected = :corrected ORDER BY offsetMs")
+    suspend fun shots(seriesId: Long, corrected: Boolean): List<ShotEntity>
+    @Query("DELETE FROM shots WHERE seriesId = :seriesId AND corrected = 1") suspend fun deleteCorrected(seriesId: Long)
+    @Query("SELECT * FROM series_results WHERE id = :id") suspend fun seriesById(id: Long): SeriesResultEntity?
+    @Query("SELECT COUNT(*) FROM series_results WHERE sessionId = :sessionId") suspend fun countForSession(sessionId: Long): Int
+    @Update suspend fun updateSeries(series: SeriesResultEntity)
+
+    /** Replaces the corrected shot set after a re-edit; raw rows are never touched. */
+    @Transaction
+    suspend fun replaceCorrected(seriesId: Long, corrected: List<ShotEntity>) {
+        deleteCorrected(seriesId)
+        insertShots(corrected)
+    }
+}
+
+@Dao
+interface ProgramDao {
+    @Insert suspend fun insertProgram(program: ProgramEntity): Long
+    @Insert suspend fun insertBlocks(blocks: List<ProgramBlockEntity>)
+    @Delete suspend fun deleteProgram(program: ProgramEntity)
+    @Query("SELECT * FROM programs ORDER BY isBuiltIn DESC, name") fun all(): Flow<List<ProgramEntity>>
+    @Query("SELECT * FROM program_blocks WHERE programId = :programId ORDER BY orderIndex")
+    suspend fun blocks(programId: Long): List<ProgramBlockEntity>
+    @Query("SELECT COUNT(*) FROM programs WHERE isBuiltIn = 1") suspend fun builtInCount(): Int
+}
+
+@Dao
+interface SettingsDao {
+    @Query("SELECT * FROM settings WHERE id = 1") fun flow(): Flow<SettingsEntity?>
+    @Query("SELECT * FROM settings WHERE id = 1") suspend fun get(): SettingsEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(settings: SettingsEntity)
+}
+
+/* -------------------------------------------------------------- database -- */
+
+@Database(
+    entities = [
+        SessionEntity::class, SeriesResultEntity::class, ShotEntity::class,
+        ProgramEntity::class, ProgramBlockEntity::class, SettingsEntity::class,
+    ],
+    version = 3,
+    exportSchema = false,
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun sessions(): SessionDao
+    abstract fun series(): SeriesDao
+    abstract fun programs(): ProgramDao
+    abstract fun settings(): SettingsDao
+
+    companion object {
+        /** v2: settings.dryCalibrated flag for the first-run calibration nudge. */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE settings ADD COLUMN dryCalibrated INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /**
+         * v3: range-test corrections. The post-close registration window grows
+         * to 1 s (OT shots) and the refractory to 300 ms (25 m target-impact
+         * echo). Both are persisted, so existing rows need updating - but only
+         * where they still hold the old default, so a deliberately tuned value
+         * is never overwritten.
+         */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE settings SET afterWindowMs = 1000 WHERE afterWindowMs = 300")
+                db.execSQL("UPDATE settings SET refractoryMs = 300 WHERE refractoryMs = 150")
+            }
+        }
+
+        fun build(context: Context): AppDatabase =
+            Room.databaseBuilder(context, AppDatabase::class.java, "proshottimer.db")
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .build()
+    }
+}

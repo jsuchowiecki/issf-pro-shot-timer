@@ -1,0 +1,97 @@
+package com.proshottimer.ui
+
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.proshottimer.App
+import com.proshottimer.AppContainer
+import com.proshottimer.ui.history.HistoryScreen
+import com.proshottimer.ui.history.SessionDetailScreen
+import com.proshottimer.ui.history.StatsScreen
+import com.proshottimer.ui.home.HomeScreen
+import com.proshottimer.ui.programs.ProgramBuilderScreen
+import com.proshottimer.ui.programs.ProgramsScreen
+import com.proshottimer.ui.range.RangeScreen
+import com.proshottimer.ui.scope.ScopePickerScreen
+import com.proshottimer.ui.settings.SettingsScreen
+import com.proshottimer.ui.theme.ProShotTimerTheme
+
+/** Nav routes. The scope code is the ScopeParam encoding (tilde-separated). */
+object Routes {
+    const val HOME = "home"
+    const val SCOPE = "scope/{event}"
+    const val RANGE = "range/{scopeCode}"
+    const val PROGRAMS = "programs"
+    const val PROGRAM_BUILDER = "programBuilder"
+    const val HISTORY = "history"
+    const val SESSION_DETAIL = "session/{sessionId}"
+    const val STATS = "stats"
+    const val SETTINGS = "settings"
+
+    fun scope(event: String) = "scope/$event"
+    fun range(scopeCode: String) = "range/$scopeCode"
+    fun sessionDetail(id: Long) = "session/$id"
+}
+
+// AppCompatActivity, not ComponentActivity: AppCompatDelegate.setApplicationLocales
+// is a silent no-op until an AppCompatActivity has attached (it never learns the
+// app context otherwise), so in-app language switching depends on this.
+class MainActivity : AppCompatActivity() {
+
+    private val container: AppContainer get() = (application as App).container
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            ProShotTimerTheme {
+                // Root Surface establishes LocalContentColor (onBackground) for
+                // every screen; without it M3 Text defaults to black-on-black.
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    AppNav()
+                }
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Backgrounded mid-session: abort an open window loudly, pause otherwise.
+        // Never silently keep timing a window nobody can see (spec 17).
+        if (!isChangingConfigurations) container.sessionManager.onAppBackgrounded()
+    }
+}
+
+@Composable
+fun appContainer(): AppContainer =
+    (LocalContext.current.applicationContext as App).container
+
+@Composable
+private fun AppNav(nav: NavHostController = rememberNavController()) {
+    NavHost(navController = nav, startDestination = Routes.HOME) {
+        composable(Routes.HOME) { HomeScreen(nav) }
+        composable(Routes.SCOPE) { entry ->
+            ScopePickerScreen(nav, entry.arguments?.getString("event").orEmpty())
+        }
+        composable(Routes.RANGE) { entry ->
+            RangeScreen(nav, entry.arguments?.getString("scopeCode").orEmpty())
+        }
+        composable(Routes.PROGRAMS) { ProgramsScreen(nav) }
+        composable(Routes.PROGRAM_BUILDER) { ProgramBuilderScreen(nav) }
+        composable(Routes.HISTORY) { HistoryScreen(nav) }
+        composable(Routes.SESSION_DETAIL) { entry ->
+            SessionDetailScreen(nav, entry.arguments?.getString("sessionId")?.toLongOrNull() ?: 0L)
+        }
+        composable(Routes.STATS) { StatsScreen() }
+        composable(Routes.SETTINGS) { SettingsScreen() }
+    }
+}

@@ -1,0 +1,83 @@
+package com.proshottimer.domain.stats
+
+import com.proshottimer.domain.analysis.SeriesAnalyzer
+import com.proshottimer.domain.analysis.SeriesAnalysis
+import com.proshottimer.domain.model.SeriesKind
+
+/**
+ * The per-series values the statistics layer stores and aggregates. Built from
+ * the same [SeriesAnalysis] the feedback screen shows, so the immediate
+ * feedback and the long-term trends can never diverge.
+ *
+ * Averages are null for incomplete series - the "no fabricated rhythm" rule
+ * applies to trends exactly as it does to the post-series screen.
+ */
+data class SeriesStatsPoint(
+    val recordedAtEpochMs: Long,
+    val kind: SeriesKind,
+    val windowMs: Long,
+    val expectedShots: Int,
+    val shotCount: Int,
+    val inWindowCount: Int,
+    val lateCount: Int,
+    val avgSplitMs: Double?,
+    val splitStdDevMs: Double?,
+    val firstShotReactionMs: Long?,
+    /** Duel: one reaction per exposure; dry-fire: the single release time. */
+    val exposureReactionsMs: List<Long>,
+)
+
+data class AggregateStats(
+    val seriesCount: Int,
+    val avgSplitMs: Double?,
+    /** Mean of per-series split standard deviations: the split-consistency trend. */
+    val avgSplitStdDevMs: Double?,
+    val avgFirstShotReactionMs: Double?,
+    /** Share of expected shots that landed in-window. */
+    val inWindowRate: Double?,
+    /** Spread of single-shot reactions across reps: dry-fire consistency metric. */
+    val reactionStdDevMs: Double?,
+)
+
+object Statistics {
+
+    fun point(
+        recordedAtEpochMs: Long,
+        kind: SeriesKind,
+        windowMs: Long,
+        analysis: SeriesAnalysis,
+    ): SeriesStatsPoint = SeriesStatsPoint(
+        recordedAtEpochMs = recordedAtEpochMs,
+        kind = kind,
+        windowMs = windowMs,
+        expectedShots = analysis.expectedShots,
+        shotCount = analysis.shotCount,
+        inWindowCount = analysis.inWindowCount,
+        lateCount = analysis.lateCount,
+        avgSplitMs = if (analysis.isComplete && analysis.splits.isNotEmpty()) analysis.splits.average() else null,
+        splitStdDevMs = analysis.splitStdDevMs,
+        firstShotReactionMs = analysis.firstShotReactionMs,
+        exposureReactionsMs = analysis.perExposure.mapNotNull { it.reactionMs },
+    )
+
+    fun aggregate(points: List<SeriesStatsPoint>): AggregateStats {
+        val splits = points.mapNotNull { it.avgSplitMs }
+        val stdDevs = points.mapNotNull { it.splitStdDevMs }
+        val reactions = points.mapNotNull { it.firstShotReactionMs?.toDouble() }
+        val expected = points.sumOf { it.expectedShots }
+        val inWindow = points.sumOf { it.inWindowCount }
+        val allReactions = points.flatMap { it.exposureReactionsMs }
+        return AggregateStats(
+            seriesCount = points.size,
+            avgSplitMs = splits.ifEmpty { null }?.average(),
+            avgSplitStdDevMs = stdDevs.ifEmpty { null }?.average(),
+            avgFirstShotReactionMs = reactions.ifEmpty { null }?.average(),
+            inWindowRate = if (expected > 0) inWindow.toDouble() / expected else null,
+            reactionStdDevMs = if (allReactions.size >= 2) SeriesAnalyzer.stdDev(allReactions) else null,
+        )
+    }
+
+    /** Breakdown by series type - the RFPM 4 s vs 6 s vs 8 s style views. */
+    fun byKind(points: List<SeriesStatsPoint>): Map<SeriesKind, AggregateStats> =
+        points.groupBy { it.kind }.mapValues { (_, p) -> aggregate(p) }
+}
