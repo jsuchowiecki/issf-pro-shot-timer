@@ -1,6 +1,6 @@
        0  SeriesStart series=0
        0  LoadStart series=0
-   60000  ReadyPrompt series=0 exposure=0
+   60000  Attention series=0 exposure=0 readyPosition=true
    67457  WindowOpen series=0 exposure=0 expectedShots=5
    73457  WindowClose series=0 exposure=0
    74457  AfterWindowEnd series=0 exposure=0
@@ -8,7 +8,7 @@
    74457  InterSeriesRest series=0
   104457  SeriesStart series=1
   104457  LoadStart series=1
-  164457  ReadyPrompt series=1 exposure=0
+  164457  Attention series=1 exposure=0 readyPosition=true
   171947  WindowOpen series=1 exposure=0 expectedShots=5
   177947  WindowClose series=1 exposure=0
   178947  AfterWindowEnd series=1 exposure=0
@@ -16,7 +16,7 @@
   178947  InterSeriesRest series=1
   208947  SeriesStart series=2
   208947  LoadStart series=2
-  268947  ReadyPrompt series=2 exposure=0
+  268947  Attention series=2 exposure=0 readyPosition=true
   276588  WindowOpen series=2 exposure=0 expectedShots=5
   282588  WindowClose series=2 exposure=0
   283588  AfterWindowEnd series=2 exposure=0

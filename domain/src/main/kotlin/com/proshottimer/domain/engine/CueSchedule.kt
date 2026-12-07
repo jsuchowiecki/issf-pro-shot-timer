@@ -8,13 +8,16 @@ import com.proshottimer.domain.model.SeriesSpec
  */
 sealed class Cue {
     /** Marks the beginning of a series segment (before load/ready). */
-    data class SeriesStart(val series: Int) : Cue()
+    data class SeriesStart(val series: Int, val sighting: Boolean = false) : Cue()
 
     /** Loading phase begins (skippable in playback). */
     data class LoadStart(val series: Int) : Cue()
 
-    /** READY: arm down at max 45 degrees. Red screen until the window opens. */
-    data class ReadyPrompt(val series: Int, val exposure: Int) : Cue()
+    /**
+     * ATTENTION: red until the window opens (7 s, or the duel away time).
+     * [readyPosition]: the arm must be down at max 45 degrees (rule 8.7.2).
+     */
+    data class Attention(val series: Int, val exposure: Int, val readyPosition: Boolean) : Cue()
 
     /** Green. The authoritative window-open instant. */
     data class WindowOpen(val series: Int, val exposure: Int, val expectedShots: Int) : Cue()
@@ -109,9 +112,9 @@ data class CueSchedule(
             append("  ")
             appendLine(
                 when (val c = sc.cue) {
-                    is Cue.SeriesStart -> "SeriesStart series=${c.series}"
+                    is Cue.SeriesStart -> "SeriesStart series=${c.series}" + if (c.sighting) " sighting" else ""
                     is Cue.LoadStart -> "LoadStart series=${c.series}"
-                    is Cue.ReadyPrompt -> "ReadyPrompt series=${c.series} exposure=${c.exposure}"
+                    is Cue.Attention -> "Attention series=${c.series} exposure=${c.exposure} readyPosition=${c.readyPosition}"
                     is Cue.WindowOpen -> "WindowOpen series=${c.series} exposure=${c.exposure} expectedShots=${c.expectedShots}"
                     is Cue.WindowClose -> "WindowClose series=${c.series} exposure=${c.exposure}"
                     is Cue.AfterWindowEnd -> "AfterWindowEnd series=${c.series} exposure=${c.exposure}"

@@ -1,6 +1,29 @@
 package com.proshottimer.ui.range
 
 import android.Manifest
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import com.proshottimer.data.db.SettingsEntity
+import com.proshottimer.ui.theme.LocalRangePalette
 import android.content.pm.PackageManager
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -141,16 +164,46 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
         )
     }
 
-    // Screen must stay awake for the whole session (150 s / 300 s windows).
+    val settings by container.settings.flow().collectAsState(initial = SettingsEntity())
+
+    // Screen must stay awake for the whole session (150 s / 240 s windows).
     val view = LocalView.current
     DisposableEffect(Unit) {
-        val window = (view.context as android.app.Activity).window
+        val activity = view.context as android.app.Activity
+        val window = activity.window
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            manager.stop()
+            window.attributes = window.attributes.apply {
+                screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+            // A configuration change (dark mode, font scale, resize) recreates the
+            // activity and disposes this composition; the session lives in the
+            // AppContainer and must survive it. Only leaving range mode stops it.
+            if (!activity.isChangingConfigurations) manager.stop()
         }
     }
+
+    // Full brightness on sunlit benches (Settings, on by default).
+    LaunchedEffect(settings.maxBrightness) {
+        val window = (view.context as android.app.Activity).window
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (settings.maxBrightness) {
+                WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
+            } else {
+                WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+        }
+    }
+
+    // Read once per screen: a warning, not a live gauge.
+    val batteryPercent = remember {
+        (context.getSystemService(android.content.Context.BATTERY_SERVICE) as android.os.BatteryManager)
+            .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+    }
+    val dndMissing = settings.silenceDuringSession &&
+        !(context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager)
+            .isNotificationPolicyAccessGranted
 
     val player = manager.player
     if (!started || player == null) {
@@ -198,21 +251,27 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
         )
     }
 
+    val palette = if (settings.colorBlindPalette) RangeColors.ColorBlind else RangeColors.Standard
     val background = when (state.phase) {
-        RangePhase.OPEN -> RangeColors.Open
-        RangePhase.READY, RangePhase.TAIL -> RangeColors.Closed
-        RangePhase.LOAD -> RangeColors.Load
+        RangePhase.OPEN -> palette.open
+        RangePhase.READY, RangePhase.TAIL -> palette.closed
+        RangePhase.LOAD -> palette.load
         // Neutral, never confusable with the red/green signal states.
-        RangePhase.REST, RangePhase.REVIEW, RangePhase.ARMED -> RangeColors.Rest
-        RangePhase.PAUSED -> RangeColors.Paused
+        RangePhase.REST, RangePhase.REVIEW, RangePhase.ARMED -> palette.rest
+        RangePhase.PAUSED -> palette.paused
         else -> MaterialTheme.colorScheme.background
     }
+    val ink = if (state.phase == RangePhase.OPEN) palette.onOpen else palette.onCue
     val armed = state.phase == RangePhase.ARMED
+    // ATTENTION to the end of the late-shot tail: the shooter holds a loaded
+    // pistol and looks at the target. Nothing here may act on a single tap.
+    val live = state.phase == RangePhase.READY || state.phase == RangePhase.OPEN || state.phase == RangePhase.TAIL
 
+    CompositionLocalProvider(LocalRangePalette provides palette) {
     // The color field itself stays full-bleed under the status/nav bars -
     // that's the authoritative EST-style signal and should fill the whole
     // screen. Only the readout/control Column needs safe-area padding.
-    Box(Modifier.fillMaxSize().background(background)) {
+    Box(Modifier.fillMaxSize().background(background).testTag("range_field")) {
         Column(
             modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -222,40 +281,56 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     stringResource(R.string.range_progress, state.seriesIndex + 1, state.seriesCount),
-                    color = RangeColors.OnCue,
+                    color = ink,
                     style = MaterialTheme.typography.titleLarge,
                 )
+                if (state.sighting) {
+                    Text(
+                        stringResource(R.string.range_sighting),
+                        color = ink,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
                 if (state.exposureCount > 1) {
                     Text(
                         stringResource(R.string.range_exposure, state.exposureIndex + 1, state.exposureCount),
-                        color = RangeColors.OnCue,
+                        color = ink,
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
                 if (btWarning) WarningBanner(stringResource(R.string.range_bt_warning))
                 if (!micAvailable) WarningBanner(stringResource(R.string.range_cues_only))
+                if (dndMissing) WarningBanner(stringResource(R.string.range_dnd_missing))
+                if (batteryPercent in 1..19) WarningBanner(stringResource(R.string.range_low_battery, batteryPercent))
             }
 
-            // The big readout: phase word + countdown, readable at arm's length.
+            // The big readout: a shape, the phase word and the countdown. The
+            // shape and word carry the state without colour vision (or through
+            // tinted shooting glasses); the colour field carries it at a glance.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                stateGlyph(state.phase)?.let { glyph ->
+                    Text(glyph, color = ink, fontSize = 72.sp, modifier = Modifier.testTag("range_glyph"))
+                }
                 Text(
-                    text = phaseLabel(state.phase),
-                    color = if (state.phase == RangePhase.READY) RangeColors.ReadyAccent else RangeColors.OnCue,
+                    text = phaseLabel(state.phase, state.exposureIndex),
+                    color = if (state.phase == RangePhase.READY) palette.readyAccent else ink,
                     style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
                 )
                 // Nothing is counting while armed - showing a frozen number there
                 // would read as a stalled timer.
                 if (!armed) {
                     Text(
                         text = formatCountdown(state.phaseRemainingMs),
-                        color = RangeColors.OnCue,
+                        color = ink,
                         fontSize = 96.sp,
                     )
                 }
-                if (state.phase == RangePhase.READY) {
+                if (state.phase == RangePhase.READY && state.readyPosition) {
                     Text(
                         stringResource(R.string.range_ready_45),
-                        color = RangeColors.ReadyAccent,
+                        color = palette.readyAccent,
                         style = MaterialTheme.typography.titleLarge,
                     )
                 }
@@ -272,7 +347,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
                 ) {
                     Button(
                         onClick = { player.beginSeries() },
-                        modifier = Modifier.fillMaxWidth().height(112.dp),
+                        modifier = Modifier.fillMaxWidth().height(112.dp).testTag("range_begin"),
                     ) {
                         Text(
                             stringResource(R.string.range_begin_series),
@@ -286,6 +361,37 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
                         Text(stringResource(R.string.range_stop))
                     }
                 }
+            } else if (live) {
+                // Live series: every control needs a 1 s hold. A brushed thumb or
+                // sleeve must never close a window early or pause it. Advance is
+                // offered only in long windows (STP 150 s, precision), where
+                // finishing early is a real use.
+                val longWindow = (player.openWindow?.nominalDurationMs ?: 0L) >= ADVANCE_MIN_WINDOW_MS
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    HoldButton(
+                        label = stringResource(R.string.range_hold_pause),
+                        color = ink,
+                        tag = "hold_pause",
+                        onHeld = { player.pause() },
+                        modifier = Modifier.weight(1f).height(72.dp),
+                    )
+                    if (state.phase == RangePhase.OPEN && longWindow) {
+                        HoldButton(
+                            label = stringResource(R.string.range_hold_advance),
+                            color = ink,
+                            tag = "hold_advance",
+                            onHeld = { player.advance() },
+                            modifier = Modifier.weight(1f).height(72.dp),
+                        )
+                    }
+                    HoldButton(
+                        label = stringResource(R.string.range_hold_stop),
+                        color = ink,
+                        tag = "hold_stop",
+                        onHeld = { nav.popBackStack() },
+                        modifier = Modifier.weight(1f).height(72.dp),
+                    )
+                }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
@@ -298,7 +404,8 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
                             ),
                         )
                     }
-                    Button(
+                    // Outside a series Advance only skips the load phase or a rest.
+                    OutlinedButton(
                         onClick = { player.advance() },
                         modifier = Modifier.weight(1f).height(64.dp),
                     ) {
@@ -336,6 +443,69 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
             )
         }
     }
+    }
+}
+
+/** Windows at least this long show Advance while open (STP 150 s, precision). */
+private const val ADVANCE_MIN_WINDOW_MS = 20_000L
+
+/** How long a live-series control must be held. */
+private const val HOLD_MS = 1_000
+
+/**
+ * A control that acts only after a continuous [HOLD_MS] press, with a fill that
+ * shows the progress. Lifting early, or the gesture being cancelled (palm
+ * rejection, a second finger, sliding off), does nothing.
+ */
+@Composable
+private fun HoldButton(
+    label: String,
+    color: Color,
+    tag: String,
+    onHeld: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val progress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val currentOnHeld by rememberUpdatedState(onHeld)
+    val shape = RoundedCornerShape(36.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .border(2.dp, color, shape)
+            .drawBehind {
+                drawRect(color.copy(alpha = 0.35f), size = Size(size.width * progress.value, size.height))
+            }
+            .testTag(tag)
+            .semantics {
+                role = Role.Button
+                // Screen readers cannot hold; their long-press action acts directly.
+                onLongClick(label) { currentOnHeld(); true }
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    val hold = scope.launch {
+                        progress.snapTo(0f)
+                        progress.animateTo(1f, tween(HOLD_MS, easing = LinearEasing))
+                        currentOnHeld()
+                    }
+                    waitForUpOrCancellation()
+                    hold.cancel()
+                    scope.launch { progress.snapTo(0f) }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = color, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    }
+}
+
+/** A shape per state, so the state reads without colour: play = fire, square = stop. */
+private fun stateGlyph(phase: RangePhase): String? = when (phase) {
+    RangePhase.OPEN -> "\u25B6"
+    RangePhase.READY, RangePhase.TAIL -> "\u25A0"
+    else -> null
 }
 
 @Composable
@@ -346,19 +516,20 @@ private fun WarningBanner(text: String) {
     ) {
         Text(
             text,
-            color = RangeColors.ReadyAccent,
+            color = LocalRangePalette.current.readyAccent,
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
 }
 
+/** READY before the first exposure is the ISSF "ATTENTION"; later duel exposures say READY. */
 @Composable
-private fun phaseLabel(phase: RangePhase): String = stringResource(
+private fun phaseLabel(phase: RangePhase, exposure: Int): String = stringResource(
     when (phase) {
         RangePhase.ARMED -> R.string.phase_armed
         RangePhase.LOAD -> R.string.phase_load
-        RangePhase.READY -> R.string.phase_ready
+        RangePhase.READY -> if (exposure == 0) R.string.phase_attention else R.string.phase_ready
         RangePhase.OPEN -> R.string.phase_fire
         RangePhase.TAIL -> R.string.phase_closed
         RangePhase.REST -> R.string.phase_rest

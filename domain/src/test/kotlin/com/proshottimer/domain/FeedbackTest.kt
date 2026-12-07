@@ -51,6 +51,45 @@ class FeedbackTest {
     }
 
     @Test
+    fun `a late shot inside the EST green extension is flagged as within EST tolerance`() {
+        val s = schedule(IssfEvent.RFPM, TrainingScope.IsolatedSeries(SeriesKind.RFPM_4, 1))
+        val open = s.windows[0].openAtMs
+        val close = s.windows[0].closeAtMs
+        val inBand = listOf(open + 600, open + 1_400, open + 2_200, open + 3_000, close + 100)
+        val v = FeedbackComputer.compute(s.series[0].spec, SeriesAnalyzer.analyze(s.series[0].spec, s.windowsForSeries(0), inBand)).verdict
+        assertTrue(v is Verdict.LateShot && v.withinEstTolerance, "close + 100 ms: EST green is time + 0.1 s. Got $v")
+
+        val outside = inBand.dropLast(1) + (close + 101)
+        val v2 = FeedbackComputer.compute(s.series[0].spec, SeriesAnalyzer.analyze(s.series[0].spec, s.windowsForSeries(0), outside)).verdict
+        assertTrue(v2 is Verdict.LateShot && !v2.withinEstTolerance, "close + 101 ms is outside. Got $v2")
+    }
+
+    @Test
+    fun `duel EST tolerance is the 3_1s green plus 0_2s after-time`() {
+        val s = schedule(IssfEvent.SP, TrainingScope.IsolatedSeries(SeriesKind.DUEL, 1))
+        val w = s.windowsForSeries(0)
+        val spec = s.series[0].spec
+        val edge = SeriesAnalyzer.analyze(spec, w, listOf(w[0].closeAtMs + 300))
+        assertTrue(edge.shots.single().isLate && edge.shots.single().withinEstTolerance, "3.3 s after open still records on EST")
+        val past = SeriesAnalyzer.analyze(spec, w, listOf(w[0].closeAtMs + 301))
+        assertTrue(!past.shots.single().withinEstTolerance)
+    }
+
+    @Test
+    fun `slow-fire series report pace, never an uneven rhythm`() {
+        for ((event, kind) in listOf(IssfEvent.STP to SeriesKind.STP_150, IssfEvent.CFP to SeriesKind.PRECISION)) {
+            val s = schedule(event, TrainingScope.IsolatedSeries(kind, 1))
+            val open = s.windows[0].openAtMs
+            // Very uneven splits, as aimed slow fire always is.
+            val shots = listOf(open + 10_000, open + 25_000, open + 31_000, open + 70_000, open + 90_000)
+            val f = FeedbackComputer.compute(s.series[0].spec, SeriesAnalyzer.analyze(s.series[0].spec, s.windowsForSeries(0), shots))
+            val v = f.verdict
+            assertTrue(v is Verdict.CleanSlowFire, "$kind got $v")
+            assertEquals(90_000L, (v as Verdict.CleanSlowFire).totalTimeUsedMs)
+        }
+    }
+
+    @Test
     fun `shortfall is reported plainly with no consistency or averages`() {
         val s = schedule(IssfEvent.RFPM, TrainingScope.IsolatedSeries(SeriesKind.RFPM_8, 1))
         val open = s.windows[0].openAtMs

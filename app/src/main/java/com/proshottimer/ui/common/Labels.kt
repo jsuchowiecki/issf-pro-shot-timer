@@ -17,7 +17,7 @@ fun seriesKindLabel(kind: SeriesKind): String = stringResource(
         SeriesKind.STP_150 -> R.string.kind_stp_150
         SeriesKind.STP_20 -> R.string.kind_stp_20
         SeriesKind.STP_10 -> R.string.kind_stp_10
-        SeriesKind.PRECISION_300 -> R.string.kind_precision
+        SeriesKind.PRECISION -> R.string.kind_precision
         SeriesKind.DUEL -> R.string.kind_duel
         SeriesKind.DRY_FIRE -> R.string.kind_dry
         SeriesKind.CUSTOM -> R.string.kind_custom

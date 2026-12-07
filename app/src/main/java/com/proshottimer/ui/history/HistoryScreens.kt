@@ -89,7 +89,7 @@ fun SessionDetailScreen(nav: NavHostController, sessionId: Long) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            seriesKindLabel(SeriesKind.valueOf(s.seriesKind)) +
+                            seriesKindLabel(SeriesKind.fromName(s.seriesKind)) + (if (s.sighting) " · " + stringResource(R.string.label_sighting) else "") +
                                 "  ·  " + stringResource(R.string.series_rep, s.repIndex + 1, s.repCount),
                             style = MaterialTheme.typography.titleMedium,
                         )

@@ -5,6 +5,7 @@ import com.proshottimer.domain.engine.ScheduleBuilder
 import com.proshottimer.domain.engine.SessionPlanner
 import com.proshottimer.domain.model.IssfEvent
 import com.proshottimer.domain.model.IssfRules
+import com.proshottimer.domain.model.IssfRuleset
 import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.model.StageType
 import com.proshottimer.domain.model.TimingConfig
@@ -80,9 +81,9 @@ class ScheduleStructureTest {
         )
         assertEquals(150_000L, stp.windows.single().nominalDurationMs)
         val precision = ScheduleBuilder.build(
-            SessionPlanner.plan(IssfEvent.CFP, TrainingScope.IsolatedSeries(SeriesKind.PRECISION_300, 1)), config,
+            SessionPlanner.plan(IssfEvent.CFP, TrainingScope.IsolatedSeries(SeriesKind.PRECISION, 1)), config,
         )
-        assertEquals(300_000L, precision.windows.single().nominalDurationMs)
+        assertEquals(240_000L, precision.windows.single().nominalDurationMs, "8.7.6.4: 240 seconds per series")
     }
 
     @Test
@@ -101,16 +102,28 @@ class ScheduleStructureTest {
     }
 
     @Test
-    fun `stp 150s is a free start but 20s and 10s start from ready`() {
-        fun hasReady(kind: SeriesKind): Boolean {
+    fun `every STP series starts with ATTENTION but only 20s and 10s need the READY position`() {
+        fun attention(kind: SeriesKind): Cue.Attention {
             val s = ScheduleBuilder.build(
                 SessionPlanner.plan(IssfEvent.STP, TrainingScope.IsolatedSeries(kind, 1)), config,
             )
-            return s.cues.any { it.cue is Cue.ReadyPrompt }
+            val cue = s.cues.single { it.cue is Cue.Attention }
+            assertEquals(IssfRules.ATTENTION_DELAY_MS, s.windows.single().openAtMs - cue.atMs, "7 s red before green (8.7.6.5 d)")
+            return cue.cue as Cue.Attention
         }
-        assertTrue(!hasReady(SeriesKind.STP_150), "150 s series is a free start")
-        assertTrue(hasReady(SeriesKind.STP_20))
-        assertTrue(hasReady(SeriesKind.STP_10))
+        assertTrue(!attention(SeriesKind.STP_150).readyPosition, "150 s series: no READY position (8.7.6.5 e)")
+        assertTrue(attention(SeriesKind.STP_20).readyPosition)
+        assertTrue(attention(SeriesKind.STP_10).readyPosition)
+    }
+
+    @Test
+    fun `precision series starts with ATTENTION and 7s red, without the READY position`() {
+        val s = ScheduleBuilder.build(
+            SessionPlanner.plan(IssfEvent.CFP, TrainingScope.IsolatedSeries(SeriesKind.PRECISION, 1)), config,
+        )
+        val cue = s.cues.single { it.cue is Cue.Attention }
+        assertEquals(IssfRules.ATTENTION_DELAY_MS, s.windows.single().openAtMs - cue.atMs, "8.7.6.4 g")
+        assertTrue(!(cue.cue as Cue.Attention).readyPosition)
     }
 
     @Test
@@ -131,7 +144,7 @@ class ScheduleStructureTest {
         // Every ready interval stays within +/- range of the base value.
         for (schedule in listOf(a, c)) {
             schedule.series.forEach { info ->
-                val ready = schedule.cues.first { it.cue == Cue.ReadyPrompt(info.index, 0) }.atMs
+                val ready = schedule.cues.first { it.cue == Cue.Attention(info.index, 0, readyPosition = true) }.atMs
                 val open = schedule.windowsForSeries(info.index).first().openAtMs
                 val interval = open - ready
                 assertTrue(
@@ -143,12 +156,72 @@ class ScheduleStructureTest {
     }
 
     @Test
-    fun `sighting series prepends one extra series of the first type`() {
+    fun `sighting series prepends one 8s sighting series to an RFP stage`() {
         val plan = SessionPlanner.plan(
             IssfEvent.RFPM, TrainingScope.SingleStage(StageType.RFPM_STAGE), sighting = true,
         )
         assertEquals(7, plan.size)
         assertEquals(SeriesKind.RFPM_8, plan.first().kind)
+        assertTrue(plan.first().sighting)
+        assertTrue(plan.drop(1).none { it.sighting })
+    }
+
+    @Test
+    fun `full RFP match gets a sighting series before each stage`() {
+        val plan = SessionPlanner.plan(IssfEvent.RFPM, TrainingScope.FullMatch, sighting = true)
+        assertEquals(14, plan.size)
+        assertEquals(listOf(0, 7), plan.withIndex().filter { it.value.sighting }.map { it.index }, "8.7.6.3 b")
+        assertEquals(60, plan.filter { !it.sighting }.sumOf { it.expectedShotsTotal })
+    }
+
+    @Test
+    fun `full 25m Pistol match gets a sighting series of each stage's own type`() {
+        val plan = SessionPlanner.plan(IssfEvent.SP, TrainingScope.FullMatch, sighting = true)
+        assertEquals(14, plan.size)
+        assertTrue(plan[0].sighting && plan[0].kind == SeriesKind.PRECISION, "Precision sighting first (8.7.6.4 a)")
+        assertTrue(plan[7].sighting && plan[7].kind == SeriesKind.DUEL, "Duel sighting before the rapid-fire stage")
+    }
+
+    @Test
+    fun `full STP match gets one 150s sighting series before match firing only`() {
+        val plan = SessionPlanner.plan(IssfEvent.STP, TrainingScope.FullMatch, sighting = true)
+        assertEquals(13, plan.size)
+        assertTrue(plan[0].sighting)
+        assertEquals(150_000L, plan[0].windowMs, "8.7.6.5 a: within 150 seconds")
+        assertEquals(1, plan.count { it.sighting })
+    }
+
+    @Test
+    fun `custom and dry-fire scopes never get a sighting series`() {
+        assertTrue(SessionPlanner.plan(IssfEvent.RFPM, TrainingScope.Custom(5_000, 5, 2), sighting = true).none { it.sighting })
+        assertTrue(SessionPlanner.plan(IssfEvent.DRY_FIRE, TrainingScope.DryFire(3_000, 2), sighting = true).none { it.sighting })
+    }
+
+    @Test
+    fun `the 2023 ruleset keeps the five-minute precision series`() {
+        val plan = SessionPlanner.plan(
+            IssfEvent.CFP, TrainingScope.SingleStage(StageType.PRECISION_STAGE), ruleset = IssfRuleset.ISSF_2023,
+        )
+        assertTrue(plan.all { it.windowMs == 300_000L })
+    }
+
+    @Test
+    fun `every series kind has a length under every ruleset`() {
+        val scopes = mapOf(
+            IssfEvent.RFPM to listOf(SeriesKind.RFPM_8, SeriesKind.RFPM_6, SeriesKind.RFPM_4),
+            IssfEvent.STP to listOf(SeriesKind.STP_150, SeriesKind.STP_20, SeriesKind.STP_10),
+            IssfEvent.SP to listOf(SeriesKind.PRECISION, SeriesKind.DUEL),
+        )
+        for (ruleset in IssfRuleset.entries) for ((event, kinds) in scopes) for (kind in kinds) {
+            val plan = SessionPlanner.plan(event, TrainingScope.IsolatedSeries(kind, 1), ruleset = ruleset)
+            assertTrue(plan.single().windowMs > 0, "$kind under $ruleset")
+        }
+    }
+
+    @Test
+    fun `legacy PRECISION_300 name still parses`() {
+        assertEquals(SeriesKind.PRECISION, SeriesKind.fromName("PRECISION_300"))
+        assertEquals(SeriesKind.DUEL, SeriesKind.fromName("DUEL"))
     }
 
     @Test

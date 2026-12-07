@@ -68,7 +68,7 @@ private fun optionsFor(event: IssfEvent): List<Option> = when (event) {
         Option.Custom(R.string.scope_custom),
     )
     IssfEvent.CFP, IssfEvent.SP -> listOf(
-        Option.Series(SeriesKind.PRECISION_300, R.string.scope_precision_series, 3),
+        Option.Series(SeriesKind.PRECISION, R.string.scope_precision_series, 3),
         Option.Series(SeriesKind.DUEL, R.string.scope_duel_series, 6),
         Option.Stage(StageType.PRECISION_STAGE, R.string.scope_precision_stage),
         Option.Stage(StageType.DUEL_STAGE, R.string.scope_duel_stage),

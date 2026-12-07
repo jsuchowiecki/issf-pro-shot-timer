@@ -26,7 +26,7 @@ object ScheduleBuilder {
 
         seriesList.forEachIndexed { s, spec ->
             val seriesStart = t
-            cues += ScheduledCue(t, Cue.SeriesStart(s))
+            cues += ScheduledCue(t, Cue.SeriesStart(s, spec.sighting))
 
             if (config.loadPhaseEnabled) {
                 cues += ScheduledCue(t, Cue.LoadStart(s))
@@ -36,18 +36,19 @@ object ScheduleBuilder {
             var lastCloseAt = t
             spec.exposures.forEachIndexed { e, exp ->
                 // Pre-exposure wait. Duel uses the ISSF-fixed away time before every
-                // exposure (7 s); other READY starts use the configurable ready
-                // interval with optional seeded jitter. Free starts open immediately.
+                // exposure (7 s); every other ATTENTION start uses the configurable
+                // ready interval (default 7 s, rules 8.7.6.3-8.7.6.5) with optional
+                // seeded jitter.
                 val preWait = when {
                     // Duel: the ISSF-fixed away time (7 s) precedes every exposure,
                     // including the first one of the series.
                     spec.kind == SeriesKind.DUEL ->
                         if (e == 0) exp.awayMs else spec.exposures[e - 1].awayMs
-                    e == 0 && spec.startFromReady -> readyInterval(config, rng)
+                    e == 0 && spec.attention -> readyInterval(config, rng)
                     else -> 0L
                 }
                 if (preWait > 0) {
-                    cues += ScheduledCue(t, Cue.ReadyPrompt(s, e))
+                    cues += ScheduledCue(t, Cue.Attention(s, e, spec.readyPosition))
                     t += preWait
                 }
 

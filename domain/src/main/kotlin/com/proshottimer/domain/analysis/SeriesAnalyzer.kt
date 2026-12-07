@@ -17,6 +17,12 @@ data class AnalyzedShot(
     val offsetFromOpenMs: Long,
     val isLate: Boolean,
     val isEarly: Boolean,
+    /**
+     * Late, but within the EST tolerance after the nominal close (green + 0.1 s,
+     * or the duel's 3.1 s + 0.2 s after-time, rule 8.7.6.4 i): an electronic
+     * target would still have recorded it. Still OT on this timer.
+     */
+    val withinEstTolerance: Boolean = false,
 ) {
     val inWindow: Boolean get() = !isLate && !isEarly
 }
@@ -72,12 +78,15 @@ object SeriesAnalyzer {
 
         val shots = sorted.map { t ->
             val w = windowFor(t, windows)
+            val late = t > w.closeAtMs
+            val tolerance = spec.exposures.getOrNull(w.exposure)?.estToleranceMs ?: 0L
             AnalyzedShot(
                 timeMs = t,
                 exposure = w.exposure,
                 offsetFromOpenMs = t - w.openAtMs,
-                isLate = t > w.closeAtMs,
+                isLate = late,
                 isEarly = t < w.openAtMs,
+                withinEstTolerance = late && t <= w.closeAtMs + tolerance,
             )
         }
 
