@@ -460,8 +460,14 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
                 onDismissRequest = {},
                 title = { Text(stringResource(R.string.abort_title)) },
                 text = { Text(abortText(reason)) },
+                // Nothing of the aborted series is kept; the shooter fires it again or ends here.
                 confirmButton = {
-                    TextButton(onClick = { nav.popBackStack() }) { Text(stringResource(R.string.ok)) }
+                    TextButton(onClick = { manager.repeatAbortedSeries() }) {
+                        Text(stringResource(R.string.abort_repeat_series))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { nav.popBackStack() }) { Text(stringResource(R.string.abort_end_session)) }
                 },
             )
         }
@@ -523,7 +529,14 @@ private fun HoldButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = color, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        // Inset from the pill's rounded ends, which would otherwise clip a wrapped label.
+        Text(
+            label,
+            color = color,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
     }
 }
 

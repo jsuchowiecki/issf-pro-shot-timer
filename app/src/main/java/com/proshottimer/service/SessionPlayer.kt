@@ -97,6 +97,9 @@ class SessionPlayer(
     private var awaitingReview = false
     private var awaitingArm = false
 
+    /** The schedule as it stood when the current series started, before any advance collapsed its window. */
+    private var scheduleAtSeriesStart: CueSchedule = initialSchedule
+
     /** The window currently open, if any. */
     @Volatile
     var openWindow: WindowInfo? = null
@@ -150,6 +153,7 @@ class SessionPlayer(
     private fun dispatch(cue: Cue) {
         when (cue) {
             is Cue.SeriesStart -> {
+                scheduleAtSeriesStart = schedule
                 val info = schedule.series[cue.series]
                 _state.value = _state.value.copy(
                     seriesIndex = cue.series,
@@ -281,6 +285,30 @@ class SessionPlayer(
         job = null
         setPhase(RangePhase.ABORTED)
         _events.tryEmit(PlayerEvent.Aborted(reasonKey))
+    }
+
+    /**
+     * After an abort, rewinds to the start of the aborted series so it can be
+     * fired again: the player parks in [RangePhase.ARMED] exactly as it did the
+     * first time, with the series' original window lengths. Returns the series'
+     * start offset (onsets heard from there on belong to the aborted attempt),
+     * or null when nothing is aborted.
+     */
+    fun repeatAbortedSeries(): Long? {
+        if (_state.value.phase != RangePhase.ABORTED) return null
+        val seriesIndex = _state.value.seriesIndex
+        schedule = scheduleAtSeriesStart
+        val startCue = schedule.cues.indexOfFirst { (it.cue as? Cue.SeriesStart)?.series == seriesIndex }
+        if (startCue < 0) return null
+        val startAtMs = schedule.cues[startCue].atMs
+        openWindow = null
+        awaitingReview = false
+        awaitingArm = false
+        cueIndex = startCue
+        // Rewind the session clock to the series start; the arm wait that follows is absorbed as usual.
+        pausedTotalMs = realElapsedMs() - startAtMs
+        job = scope.launch { runLoop() }
+        return startAtMs
     }
 
     fun stop() {

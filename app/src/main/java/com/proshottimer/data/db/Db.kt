@@ -47,7 +47,8 @@ data class SeriesResultEntity(
     val recordedAtEpochMs: Long,
     val event: String,          // IssfEvent name
     val seriesKind: String,     // SeriesKind name
-    val scopeLabel: String,     // human-readable scope, e.g. "RFPM_6 x5"
+    /** The scope in ScopeParam encoding, e.g. "RFPM~SERIES~RFPM_6~5"; screens derive the localized label. */
+    val scopeLabel: String,
     val repIndex: Int,
     val repCount: Int,
     val windowDurationMs: Long,
