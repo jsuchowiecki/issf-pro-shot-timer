@@ -1,5 +1,13 @@
 package com.proshottimer.ui.settings
 
+import android.app.NotificationManager
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import com.proshottimer.domain.model.IssfRuleset
+
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -178,6 +186,53 @@ fun SettingsScreen() {
             update { it.copy(maxVolumeOverride = v) }
         }
         Text(stringResource(R.string.settings_cues_hint), style = MaterialTheme.typography.bodySmall)
+
+        HorizontalDivider()
+
+        /* ---------------------------------------------------- rules ------ */
+        Text(stringResource(R.string.settings_rules), style = MaterialTheme.typography.titleLarge)
+        listOf(
+            IssfRuleset.ISSF_2025 to R.string.settings_ruleset_2025,
+            IssfRuleset.ISSF_2023 to R.string.settings_ruleset_2023,
+        ).forEach { (ruleset, labelRes) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().testTag("ruleset_${ruleset.name}"),
+            ) {
+                RadioButton(
+                    selected = IssfRuleset.parse(settings.issfRuleset) == ruleset,
+                    onClick = { update { it.copy(issfRuleset = ruleset.name) } },
+                )
+                Text(stringResource(labelRes), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        ToggleRow(stringResource(R.string.settings_sighting), settings.sightingSeries) { v ->
+            update { it.copy(sightingSeries = v) }
+        }
+        Text(stringResource(R.string.settings_rules_hint), style = MaterialTheme.typography.bodySmall)
+
+        HorizontalDivider()
+
+        /* ---------------------------------------------- range screen ------ */
+        Text(stringResource(R.string.settings_range_screen), style = MaterialTheme.typography.titleLarge)
+        ToggleRow(stringResource(R.string.settings_color_blind), settings.colorBlindPalette) { v ->
+            update { it.copy(colorBlindPalette = v) }
+        }
+        ToggleRow(stringResource(R.string.settings_max_brightness), settings.maxBrightness) { v ->
+            update { it.copy(maxBrightness = v) }
+        }
+        val context = LocalContext.current
+        ToggleRow(stringResource(R.string.settings_silence), settings.silenceDuringSession) { v ->
+            update { it.copy(silenceDuringSession = v) }
+            val nm = context.getSystemService(NotificationManager::class.java)
+            if (v && !nm.isNotificationPolicyAccessGranted) {
+                // Android grants Do Not Disturb control only from its own settings page.
+                context.startActivity(
+                    Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }
+        Text(stringResource(R.string.settings_silence_hint), style = MaterialTheme.typography.bodySmall)
 
         HorizontalDivider()
 

@@ -44,6 +44,10 @@ data class RangeState(
     val phaseRemainingMs: Long = 0,
     /** The phase the player was in before pausing (to restore the color field). */
     val pausedFrom: RangePhase? = null,
+    /** In READY: the shooter must lower the arm to 45 degrees (rule 8.7.2). */
+    val readyPosition: Boolean = false,
+    /** The current series is a sighting series. */
+    val sighting: Boolean = false,
 )
 
 sealed class PlayerEvent {
@@ -153,6 +157,7 @@ class SessionPlayer(
                     exposureIndex = 0,
                     exposureCount = info.spec.exposures.size,
                     expectedShots = info.spec.expectedShotsTotal,
+                    sighting = cue.sighting,
                 )
                 // Every series waits for the shooter to say they are on the line.
                 // The timeline parks here until beginSeries(); the wait is then
@@ -161,8 +166,8 @@ class SessionPlayer(
                 setPhase(RangePhase.ARMED)
             }
             is Cue.LoadStart -> setPhase(RangePhase.LOAD)
-            is Cue.ReadyPrompt -> {
-                _state.value = _state.value.copy(exposureIndex = cue.exposure)
+            is Cue.Attention -> {
+                _state.value = _state.value.copy(exposureIndex = cue.exposure, readyPosition = cue.readyPosition)
                 setPhase(RangePhase.READY)
                 cueSink.onPrep()
             }
@@ -187,8 +192,10 @@ class SessionPlayer(
             is Cue.InterSeriesRest -> {
                 // During the rest the shooter is preparing for the NEXT series;
                 // label it accordingly instead of naming the one just finished.
+                val next = (cue.series + 1).coerceAtMost(schedule.series.size - 1)
                 _state.value = _state.value.copy(
-                    seriesIndex = (cue.series + 1).coerceAtMost(schedule.series.size - 1),
+                    seriesIndex = next,
+                    sighting = schedule.series[next].spec.sighting,
                 )
                 setPhase(RangePhase.REST)
             }

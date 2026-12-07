@@ -44,7 +44,7 @@ import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.model.ShotSource
 import com.proshottimer.service.PendingSeries
 import com.proshottimer.service.TrainingSessionManager
-import com.proshottimer.ui.theme.RangeColors
+import com.proshottimer.ui.theme.LocalRangePalette
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -197,12 +197,13 @@ private fun FeedbackMetrics(pending: PendingSeries) {
         // OT (over time): every shot past its window close, with how late it was.
         // Text rather than a canvas glyph - range-readable and no TextMeasurer.
         val otShots = a.shots.withIndex().filter { it.value.isLate }
+        val estOk = stringResource(R.string.metric_est_ok)
         if (otShots.isNotEmpty()) {
             MetricRow(
                 stringResource(R.string.metric_ot),
                 otShots.joinToString("  ") { (i, shot) ->
                     val over = shot.offsetFromOpenMs - pending.spec.exposures[shot.exposure].openMs
-                    "#${i + 1} +${formatSeconds(over)}"
+                    "#${i + 1} +${formatSeconds(over)}" + if (shot.withinEstTolerance) " ($estOk)" else ""
                 },
             )
         }
@@ -267,7 +268,17 @@ private fun ShotTimeline(
     onNudge: (index: Int, newOffsetMs: Long) -> Unit,
 ) {
     val zero = pending.windows.first().openAtMs
+    val palette = LocalRangePalette.current
     val start = -500L
+
+    /** Late, but within the EST tolerance after its exposure's close (see AnalyzedShot). */
+    fun inEstBand(shot: CorrectedShot): Boolean {
+        val t = shot.offsetMs + zero
+        val w = pending.windows.lastOrNull { it.openAtMs <= t } ?: return false
+        if (t <= w.closeAtMs) return false
+        val tolerance = pending.spec.exposures.getOrNull(w.exposure)?.estToleranceMs ?: 0L
+        return t <= w.closeAtMs + tolerance
+    }
     // Span covers the full extended listen tail so registered-only ghosts show.
     val end = pending.windows.last().closeAtMs - zero + 1_100L
     val span = (end - start).toFloat()
@@ -321,7 +332,7 @@ private fun ShotTimeline(
             val trackHeight = size.height * 0.3f
             // Closed track
             drawRoundRect(
-                color = RangeColors.Closed.copy(alpha = 0.4f),
+                color = palette.closed.copy(alpha = 0.4f),
                 topLeft = Offset(0f, trackTop),
                 size = Size(size.width, trackHeight),
                 cornerRadius = CornerRadius(6f),
@@ -331,7 +342,7 @@ private fun ShotTimeline(
                 val x0 = msToX(w.openAtMs - zero, size.width)
                 val x1 = msToX(w.closeAtMs - zero, size.width)
                 drawRect(
-                    color = RangeColors.Open.copy(alpha = 0.65f),
+                    color = palette.open.copy(alpha = 0.65f),
                     topLeft = Offset(x0, trackTop),
                     size = Size(x1 - x0, trackHeight),
                 )
@@ -340,8 +351,9 @@ private fun ShotTimeline(
             pending.corrected.forEachIndexed { i, shot ->
                 val x = msToX(shot.offsetMs, size.width)
                 val color = when {
-                    i == selected -> RangeColors.ReadyAccent
-                    shot.isLate || shot.offsetMs < 0 -> RangeColors.Closed
+                    i == selected -> palette.readyAccent
+                    inEstBand(shot) -> palette.estBand
+                    shot.isLate || shot.offsetMs < 0 -> palette.closed
                     else -> Color.White
                 }
                 drawRoundRect(
@@ -359,7 +371,15 @@ private fun ShotTimeline(
 fun verdictText(verdict: Verdict): String = when (verdict) {
     is Verdict.CleanConsistent -> stringResource(R.string.verdict_clean_consistent)
     is Verdict.CleanButUneven -> stringResource(R.string.verdict_clean_uneven, formatSeconds(verdict.splitStdDevMs.roundToLong()))
-    is Verdict.LateShot -> stringResource(R.string.verdict_late, verdict.shotNumber, formatSeconds(verdict.lateByMs))
+    is Verdict.LateShot -> stringResource(
+        if (verdict.withinEstTolerance) R.string.verdict_late_est else R.string.verdict_late,
+        verdict.shotNumber,
+        formatSeconds(verdict.lateByMs),
+    )
+    is Verdict.CleanSlowFire -> stringResource(
+        R.string.verdict_clean_slow_fire,
+        verdict.totalTimeUsedMs?.let { formatSeconds(it) } ?: "-",
+    )
     is Verdict.EarlyShot -> stringResource(R.string.verdict_early, verdict.shotNumber, formatSeconds(verdict.earlyByMs))
     is Verdict.Shortfall -> stringResource(R.string.verdict_shortfall, verdict.detected, verdict.expected)
     is Verdict.Surplus -> stringResource(R.string.verdict_surplus, verdict.detected, verdict.expected)

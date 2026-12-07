@@ -13,6 +13,7 @@ import com.proshottimer.domain.detection.DetectorConfig
 import com.proshottimer.domain.engine.WindowInfo
 import com.proshottimer.domain.model.IssfEvent
 import com.proshottimer.domain.model.IssfRules
+import com.proshottimer.domain.model.IssfRuleset
 import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.model.SeriesSpec
 import com.proshottimer.domain.model.ShotSource
@@ -52,7 +53,7 @@ data class ScopeParam(
             val scope = when (mode) {
                 "MATCH" -> TrainingScope.FullMatch
                 "STAGE" -> TrainingScope.SingleStage(StageType.valueOf(detail))
-                "SERIES" -> TrainingScope.IsolatedSeries(SeriesKind.valueOf(detail), n)
+                "SERIES" -> TrainingScope.IsolatedSeries(SeriesKind.fromName(detail), n)
                 "CUSTOM" -> detail.split("x").let { (w, shots) ->
                     TrainingScope.Custom(w.toLong(), shots.toInt(), n)
                 }
@@ -68,7 +69,8 @@ data class ScopeParam(
 fun specForKind(kind: SeriesKind, windowMs: Long, expectedShots: Int): SeriesSpec = when (kind) {
     SeriesKind.RFPM_8, SeriesKind.RFPM_6, SeriesKind.RFPM_4 -> SeriesSpec.rfpm(windowMs)
     SeriesKind.STP_150, SeriesKind.STP_20, SeriesKind.STP_10 -> SeriesSpec.stp(windowMs)
-    SeriesKind.PRECISION_300 -> SeriesSpec.precision()
+    // The stored length, not today's rule: a 2023-era 300 s series replays as 300 s.
+    SeriesKind.PRECISION -> SeriesSpec.precision(windowMs)
     SeriesKind.DUEL -> SeriesSpec.duel()
     SeriesKind.DRY_FIRE -> SeriesSpec.dryFire(windowMs)
     SeriesKind.CUSTOM -> SeriesSpec.custom(windowMs, expectedShots)
@@ -131,6 +133,7 @@ class TrainingRepository(private val db: AppDatabase) {
         verdictText: String,
         actualElapsedMs: Long?,
         programBlockId: Long? = null,
+        sighting: Boolean = false,
     ): Long {
         val zero = windows.first().openAtMs
         val seriesId = db.series().insertSeries(
@@ -149,6 +152,7 @@ class TrainingRepository(private val db: AppDatabase) {
                 firstShotReactionMs = firstShotReactionMs,
                 verdictText = verdictText,
                 programBlockId = programBlockId,
+                sighting = sighting,
             ),
         )
         db.series().insertShots(
@@ -190,8 +194,8 @@ class TrainingRepository(private val db: AppDatabase) {
      * analyzer that produced the on-the-spot feedback - one code path, no drift.
      */
     suspend fun statsPoints(): List<SeriesStatsPoint> =
-        db.series().all().map { s ->
-            val kind = SeriesKind.valueOf(s.seriesKind)
+        db.series().allMatchSeries().map { s ->
+            val kind = SeriesKind.fromName(s.seriesKind)
             val spec = specForKind(kind, s.windowDurationMs, s.expectedShots)
             val windows = WindowsCodec.unpack(s.windowsPacked)
             val shots = db.series().shots(s.id, corrected = true).map { it.offsetMs }
@@ -220,6 +224,8 @@ class SettingsRepository(private val db: AppDatabase) {
         readyJitterEnabled = s.readyJitterEnabled,
         afterWindowMs = s.afterWindowMs,
         interSeriesRestMs = if (forDryFire) DRY_FIRE_REST_MS else s.interSeriesRestMs,
+        sightingSeries = s.sightingSeries && !forDryFire,
+        ruleset = IssfRuleset.parse(s.issfRuleset),
     )
 
     fun detectorConfig(s: SettingsEntity, forDryFire: Boolean, sampleRate: Int): DetectorConfig =

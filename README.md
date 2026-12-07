@@ -14,10 +14,12 @@ get you from the home screen to the line in two taps.
    golden-file test and to play back.
 2. **STP full match order** is 150 s stage → 20 s stage → 10 s stage, 4 series
    of 5 each (the rulebook course of fire).
-3. **Duel pre-exposure wait** is the ISSF-fixed 7 s away time before *every*
-   exposure, including the first of a series. The configurable ready interval
-   (7 s ± 1 s jitter) applies to RFPM and the STP 20 s / 10 s READY starts only —
-   the Duel rhythm is a rule, not a preference.
+3. **ATTENTION before every series.** Under the 2025 rulebook every 25 m
+   series starts with ATTENTION followed by 7 s ± 0.1 s of red before the
+   first green (8.7.6.3 f/h, 8.7.6.4 g, 8.7.6.5 d). The ready interval
+   defaults to that 7 s; the optional ±1 s jitter in Settings is a training
+   aid and is *not* ISSF timing. The Duel's 7 s red before each later
+   exposure is fixed by the rules.
 4. **Review pauses the session.** After each series the timeline parks in a
    REVIEW phase until the shooter saves or discards; the inter-series rest
    starts counting on continue. Correction must be unhurried, and this keeps
@@ -29,6 +31,33 @@ get you from the home screen to the line in two taps.
    mid-session is deferred with the other future work).
 7. **Language switching** uses the AndroidX per-app locale API; on Android < 13
    the choice applies after activity recreation.
+
+## ISSF rules (2025 edition)
+
+Timings follow the **ISSF Pistol Rules, Edition 2025** (in force from
+1 January 2026). Settings → ISSF rules can switch back to the 2023 edition.
+
+| Rule | 2025 | Where |
+|---|---|---|
+| Precision series (25m Pistol, CFP) | **240 s** (2023: 300 s) | 8.7.6.4 table |
+| ATTENTION + 7 s red before the first green | every 25 m series | 8.7.6.3, 8.7.6.4, 8.7.6.5 |
+| READY position (45°) | RFP, Duel, STP 20 s / 10 s; not STP 150 s or Precision | 8.7.2, 8.7.6.5 e |
+| Sighting series | one before each RFP stage (8 s); one per stage of that stage's type for 25m Pistol / CFP; one 150 s before STP | 8.7.6.3 b, 8.7.6.4 a, 8.7.6.5 a |
+| EST tolerance | green lasts series time + 0.1 s; Duel 3 s + 0.3 s | 8.7.6.4 i |
+
+The range screen labels a sighting series and shows the 45° hint only where
+the READY position applies. Sighting series are off by default (Settings →
+ISSF rules) and are never counted in statistics. A shot that lands after the
+nominal close but inside the EST tolerance is still marked OT, with "(EST ok)"
+beside it: a shot an electronic target would have taken, but late against the
+nominal time.
+
+**Range screen options** (Settings → Range screen): a colour-blind palette
+(amber/navy instead of green/red, with ▶/■ glyphs on both palettes), full
+brightness while on the line, and silencing notifications during a session
+(needs Do Not Disturb access). Pause, Advance and Stop need a 1 s hold while
+a series is live, so a glove brush can't end a series. Advance only shows for
+windows of 20 s or more.
 
 ## Building and running
 
@@ -121,7 +150,7 @@ shot set, and re-used verbatim by the statistics layer (asserted in tests).
 | Split consistency | population σ of splits; **only for a complete series** (detected = expected), otherwise withheld — no rhythm from partial data |
 | In-window | open ≤ shot ≤ close; a shot exactly at close counts, 1 ms later is late |
 | Time margin | close − last in-window shot (single-window series) |
-| Total time used | last shot − first open (pace metric for 150 s / 300 s) |
+| Total time used | last shot − first open (pace metric for STP 150 s and Precision) |
 | Duel per-exposure reaction | shot − that exposure's open, per exposure; spread = max − min across the 5 |
 | Dry-fire release time | the single shot's reaction; session consistency = σ of release times across reps |
 | OT | shot − its exposure's close, for any shot after the close; a miss, but still a fired shot |
