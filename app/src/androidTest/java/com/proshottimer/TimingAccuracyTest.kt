@@ -1,6 +1,7 @@
 package com.proshottimer
 
 import android.os.SystemClock
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.proshottimer.domain.engine.Cue
 import com.proshottimer.domain.engine.ScheduleBuilder
@@ -68,6 +69,8 @@ class TimingAccuracyTest {
 
         assertTrue("Window close cue never fired", sink.closeAtNanos > 0)
         val actualMs = (sink.closeAtNanos - sink.openAtNanos) / 1_000_000
+        // Recorded so the device test plan can quote the measured value, not only pass/fail.
+        Log.i("TimingAccuracy", "window measured ${actualMs}ms, nominal 4000ms")
         assertTrue(
             "Window was ${actualMs}ms, nominal 4000ms - drift over budget",
             abs(actualMs - 4_000) <= 50,
