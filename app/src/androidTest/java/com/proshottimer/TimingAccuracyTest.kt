@@ -59,6 +59,8 @@ class TimingAccuracyTest {
         // 1 s ready + 4 s window + margin
         var waited = 0
         while (sink.closeAtNanos == 0L && waited < 8_000) {
+            // Each series parks ARMED until the shooter releases it; a no-op otherwise.
+            player.beginSeries()
             delay(50); waited += 50
         }
         player.stop()
@@ -92,6 +94,8 @@ class TimingAccuracyTest {
         player.start()
         var waited = 0
         while (sink.closeAtNanos == 0L && waited < 8_000) {
+            // Each series parks ARMED until the shooter releases it; a no-op otherwise.
+            player.beginSeries()
             delay(50); waited += 50
         }
         player.stop()

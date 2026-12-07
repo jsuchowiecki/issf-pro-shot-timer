@@ -30,9 +30,9 @@
     <string name="scope_stage">Półmecz (8,8,6,6,4,4)</string>
     <string name="scope_stage_20">Etap · 20 s ×4</string>
     <string name="scope_stage_10">Etap · 10 s ×4</string>
-    <string name="scope_precision_series">Seria dokładna (300 s)</string>
+    <string name="scope_precision_series">Seria dokładna</string>
     <string name="scope_duel_series">Seria szybka (3 s / 7 s ×5)</string>
-    <string name="scope_precision_stage">Część dokładna (6 × 300 s)</string>
+    <string name="scope_precision_stage">Część dokładna (6 serii)</string>
     <string name="scope_duel_stage">Część szybka (6 serii)</string>
     <string name="scope_match">Pełny mecz</string>
     <string name="scope_custom">Własny czas</string>
@@ -58,9 +58,16 @@
     <string name="range_begin_series">START SERII</string>
     <string name="range_bt_warning">Dźwięk Bluetooth może się spóźniać — patrz na ekran</string>
     <string name="range_cues_only">Brak mikrofonu — tylko sygnały, bez detekcji strzałów</string>
+    <string name="range_sighting">SERIA PRÓBNA</string>
+    <string name="range_hold_stop">Przytrzymaj, aby zakończyć</string>
+    <string name="range_hold_pause">Przytrzymaj, aby wstrzymać</string>
+    <string name="range_hold_advance">Przytrzymaj, aby przejść dalej</string>
+    <string name="range_low_battery">Bateria %1$d%% — naładuj przed długą częścią</string>
+    <string name="range_dnd_missing">Brak zgody na tryb Nie przeszkadzać — połączenie przerwie serię</string>
     <string name="phase_armed">GOTOWY DO STARTU</string>
     <string name="phase_load">ŁADUJ</string>
     <string name="phase_ready">GOTÓW</string>
+    <string name="phase_attention">UWAGA</string>
     <string name="phase_fire">OGNIA</string>
     <string name="phase_closed">KONIEC</string>
     <string name="phase_rest">PRZERWA</string>
@@ -97,6 +104,9 @@
     <string name="verdict_clean_consistent">Wszystkie strzały w oknie, równy rytm</string>
     <string name="verdict_clean_uneven">Wszystkie strzały w oknie, nierówny rytm (SD %1$s)</string>
     <string name="verdict_late">Strzał %1$d OT o %2$s</string>
+    <string name="verdict_late_est">Strzał %1$d OT o %2$s, w tolerancji tarcz elektronicznych (tarcza elektroniczna by go zaliczyła)</string>
+    <string name="verdict_clean_slow_fire">Wszystkie strzały w czasie, wykorzystano %1$s</string>
+    <string name="metric_est_ok">EST ok</string>
     <string name="verdict_early">Strzał %1$d za wcześnie o %2$s</string>
     <string name="verdict_shortfall">Wykryto %1$d z %2$d strzałów — rytm nieobliczony</string>
     <string name="verdict_surplus">Wykryto %1$d strzałów, oczekiwano %2$d — usuń nadmiarowe</string>
@@ -155,6 +165,16 @@
     <string name="settings_haptic_cues">Wibracja</string>
     <string name="settings_max_volume">Wymuś maksymalną głośność</string>
     <string name="settings_cues_hint">W ochronnikach słuchu tony i tak są niesłyszalne — prawdziwym sygnałem jest ekran. Wyłączenie sygnałów usuwa wygłuszenie detekcji przy krawędziach okna i pozwala wykryć strzały OT tuż po zamknięciu.</string>
+    <string name="settings_rules">Przepisy ISSF</string>
+    <string name="settings_ruleset_2025">ISSF 2025 (obowiązują od 1 stycznia 2026, seria dokładna 240 s)</string>
+    <string name="settings_ruleset_2023">ISSF 2023 (seria dokładna 300 s)</string>
+    <string name="settings_sighting">Seria próbna przed każdą częścią</string>
+    <string name="settings_rules_hint">Każda seria na 25 m zaczyna się od komendy UWAGA: 7 s czerwonego światła, potem zielone (przepisy 8.7.6.3 do 8.7.6.5). Inny czas niż 7 s albo losowanie to tylko trening.</string>
+    <string name="settings_range_screen">Ekran strzelania</string>
+    <string name="settings_color_blind">Paleta dla daltonistów (niebieski i pomarańczowy)</string>
+    <string name="settings_max_brightness">Pełna jasność ekranu podczas strzelania</string>
+    <string name="settings_silence">Tryb Nie przeszkadzać podczas treningu</string>
+    <string name="settings_silence_hint">Wycisza połączenia i powiadomienia podczas sesji (alarmy nadal dzwonią), więc połączenie nie przerwie serii. Android raz poprosi o zgodę.</string>
     <string name="settings_timing">Czasy</string>
     <string name="settings_ready_interval">Interwał gotowości: %1$.1f s</string>
     <string name="settings_ready_jitter">Losuj interwał gotowości ±1 s</string>
@@ -173,7 +193,7 @@
     <string name="kind_stp_150">STP 150 s</string>
     <string name="kind_stp_20">STP 20 s</string>
     <string name="kind_stp_10">STP 10 s</string>
-    <string name="kind_precision">Dokładna 300 s</string>
+    <string name="kind_precision">Dokładna</string>
     <string name="kind_duel">Szybka 3 s</string>
     <string name="kind_dry">Na sucho</string>
     <string name="kind_custom">Własny</string>
@@ -181,6 +201,7 @@
     <string name="label_stage">Etap</string>
     <string name="label_reps">×%1$d</string>
     <string name="label_dry_window">Na sucho %1$.1f s</string>
+    <string name="label_sighting">Próbna</string>
 
     <!-- Potwierdzenie zakończenia -->
     <string name="stop_confirm_title">Zakończyć sesję?</string>
