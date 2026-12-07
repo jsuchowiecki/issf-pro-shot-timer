@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ISSF Pro Shot Timer</string>
-    <string name="ok">OK</string>
 
     <!-- Home -->
     <string name="event_rfpm">25m Rapid Fire Pistol</string>
@@ -79,12 +78,15 @@
     <string name="abort_title">Series aborted</string>
     <string name="abort_backgrounded">The app lost the screen mid-window (call or backgrounding). The series was aborted so no wrong result is recorded.</string>
     <string name="abort_generic">The series was aborted.</string>
+    <string name="abort_repeat_series">Repeat series</string>
+    <string name="abort_end_session">End session</string>
 
     <!-- Review / feedback -->
     <string name="review_title">Series %1$d — review</string>
     <string name="review_count_mismatch">Detected %1$d shots, expected %2$d — correct below</string>
     <string name="review_no_mic">No shot detection for this series (microphone unavailable). You can add shots manually.</string>
     <string name="review_timeline_hint">Tap a shot to select. Drag to nudge. Green = window, red = OT.</string>
+    <string name="review_timeline_hint_color_blind">Tap a shot to select. Drag to nudge. Orange = window, blue = OT.</string>
     <string name="review_add_shot">Add shot</string>
     <string name="review_delete_shot">Delete shot</string>
     <string name="review_undo">Undo</string>
@@ -110,8 +112,11 @@
     <string name="verdict_early">Shot %1$d early by %2$s</string>
     <string name="verdict_shortfall">Detected %1$d of %2$d shots — no rhythm computed</string>
     <string name="verdict_surplus">Detected %1$d shots, expected %2$d — remove extras</string>
+    <string name="verdict_shortfall_manual">Recorded %1$d of %2$d shots — no rhythm computed</string>
+    <string name="verdict_surplus_manual">Recorded %1$d shots, expected %2$d — remove extras</string>
     <string name="verdict_dry_multi">%1$d onsets detected — likely noise or bounce, pick the real one</string>
     <string name="verdict_no_shot">No shot detected</string>
+    <string name="verdict_no_shot_manual">No shot recorded</string>
     <string name="verdict_duel_missed">%1$d of %2$d exposures missed</string>
     <string name="verdict_duel_clean">All 5 exposures hit, reaction spread %1$s</string>
 
@@ -171,7 +176,7 @@
     <string name="settings_sighting">Sighting series before each stage</string>
     <string name="settings_rules_hint">Every 25 m series starts with ATTENTION: red for 7 s, then green (rules 8.7.6.3 to 8.7.6.5). A ready interval other than 7 s, or jitter, is training only.</string>
     <string name="settings_range_screen">Range screen</string>
-    <string name="settings_color_blind">Colour-blind palette (blue and orange)</string>
+    <string name="settings_color_blind">Color-blind palette (blue and orange)</string>
     <string name="settings_max_brightness">Full brightness in range mode</string>
     <string name="settings_silence">Do Not Disturb during sessions</string>
     <string name="settings_silence_hint">Silences calls and notifications while a session runs (alarms still sound), so a call cannot abort a series. Android asks you once to allow this.</string>

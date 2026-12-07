@@ -53,7 +53,7 @@ beside it: a shot an electronic target would have taken, but late against the
 nominal time.
 
 **Range screen options** (Settings → Range screen): a colour-blind palette
-(amber/navy instead of green/red, with ▶/■ glyphs on both palettes), full
+(orange and blue instead of green and red, with ▶/■ glyphs on both palettes), full
 brightness while on the line, and silencing notifications during a session
 (needs Do Not Disturb access). Pause, Advance and Stop need a 1 s hold while
 a series is live, so a glove brush can't end a series. Advance only shows for
