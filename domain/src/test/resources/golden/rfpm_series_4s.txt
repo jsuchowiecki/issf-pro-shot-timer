@@ -1,6 +1,6 @@
        0  SeriesStart series=0
        0  LoadStart series=0
-   60000  ReadyPrompt series=0 exposure=0
+   60000  Attention series=0 exposure=0 readyPosition=true
    67000  WindowOpen series=0 exposure=0 expectedShots=5
    71000  WindowClose series=0 exposure=0
    72000  AfterWindowEnd series=0 exposure=0

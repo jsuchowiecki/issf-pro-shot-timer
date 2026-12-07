@@ -44,17 +44,17 @@ class TrainingScopeTest {
         assertTrue(plan.all { it.kind == SeriesKind.DUEL })
         val s = ScheduleBuilder.build(plan, config)
         assertEquals(30, s.windows.size, "6 series x 5 exposures")
-        assertTrue(s.windows.all { it.nominalDurationMs == 3_000L }, "No 300 s precision windows")
+        assertTrue(s.windows.all { it.nominalDurationMs == 3_000L }, "No precision windows")
     }
 
     @Test
-    fun `SP precision stage yields 6 x 300s and no duel exposures`() {
+    fun `SP precision stage yields 6 x 240s and no duel exposures`() {
         val plan = SessionPlanner.plan(IssfEvent.SP, TrainingScope.SingleStage(StageType.PRECISION_STAGE))
         assertEquals(6, plan.size)
-        assertTrue(plan.all { it.kind == SeriesKind.PRECISION_300 })
+        assertTrue(plan.all { it.kind == SeriesKind.PRECISION })
         val s = ScheduleBuilder.build(plan, config)
         assertEquals(6, s.windows.size, "One window per precision series - no duel exposures")
-        assertTrue(s.windows.all { it.nominalDurationMs == 300_000L })
+        assertTrue(s.windows.all { it.nominalDurationMs == 240_000L }, "Precision series is 240 s under the 2025 rules (8.7.6.4)")
     }
 
     @Test
@@ -92,7 +92,7 @@ class TrainingScopeTest {
     fun `full SP match is precision stage then duel stage`() {
         val plan = SessionPlanner.plan(IssfEvent.SP, TrainingScope.FullMatch)
         assertEquals(12, plan.size)
-        assertTrue(plan.take(6).all { it.kind == SeriesKind.PRECISION_300 })
+        assertTrue(plan.take(6).all { it.kind == SeriesKind.PRECISION })
         assertTrue(plan.drop(6).all { it.kind == SeriesKind.DUEL })
         assertEquals(60, plan.sumOf { it.expectedShotsTotal })
     }
