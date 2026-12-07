@@ -1,0 +1,224 @@
+       0  SeriesStart series=0 sighting
+       0  LoadStart series=0
+   60000  Attention series=0 exposure=0 readyPosition=false
+   67000  WindowOpen series=0 exposure=0 expectedShots=5
+  307000  WindowClose series=0 exposure=0
+  308000  AfterWindowEnd series=0 exposure=0
+  308000  SeriesComplete series=0
+  308000  InterSeriesRest series=0
+  338000  SeriesStart series=1
+  338000  LoadStart series=1
+  398000  Attention series=1 exposure=0 readyPosition=false
+  405000  WindowOpen series=1 exposure=0 expectedShots=5
+  645000  WindowClose series=1 exposure=0
+  646000  AfterWindowEnd series=1 exposure=0
+  646000  SeriesComplete series=1
+  646000  InterSeriesRest series=1
+  676000  SeriesStart series=2
+  676000  LoadStart series=2
+  736000  Attention series=2 exposure=0 readyPosition=false
+  743000  WindowOpen series=2 exposure=0 expectedShots=5
+  983000  WindowClose series=2 exposure=0
+  984000  AfterWindowEnd series=2 exposure=0
+  984000  SeriesComplete series=2
+  984000  InterSeriesRest series=2
+ 1014000  SeriesStart series=3
+ 1014000  LoadStart series=3
+ 1074000  Attention series=3 exposure=0 readyPosition=false
+ 1081000  WindowOpen series=3 exposure=0 expectedShots=5
+ 1321000  WindowClose series=3 exposure=0
+ 1322000  AfterWindowEnd series=3 exposure=0
+ 1322000  SeriesComplete series=3
+ 1322000  InterSeriesRest series=3
+ 1352000  SeriesStart series=4
+ 1352000  LoadStart series=4
+ 1412000  Attention series=4 exposure=0 readyPosition=false
+ 1419000  WindowOpen series=4 exposure=0 expectedShots=5
+ 1659000  WindowClose series=4 exposure=0
+ 1660000  AfterWindowEnd series=4 exposure=0
+ 1660000  SeriesComplete series=4
+ 1660000  InterSeriesRest series=4
+ 1690000  SeriesStart series=5
+ 1690000  LoadStart series=5
+ 1750000  Attention series=5 exposure=0 readyPosition=false
+ 1757000  WindowOpen series=5 exposure=0 expectedShots=5
+ 1997000  WindowClose series=5 exposure=0
+ 1998000  AfterWindowEnd series=5 exposure=0
+ 1998000  SeriesComplete series=5
+ 1998000  InterSeriesRest series=5
+ 2028000  SeriesStart series=6
+ 2028000  LoadStart series=6
+ 2088000  Attention series=6 exposure=0 readyPosition=false
+ 2095000  WindowOpen series=6 exposure=0 expectedShots=5
+ 2335000  WindowClose series=6 exposure=0
+ 2336000  AfterWindowEnd series=6 exposure=0
+ 2336000  SeriesComplete series=6
+ 2336000  InterSeriesRest series=6
+ 2366000  SeriesStart series=7 sighting
+ 2366000  LoadStart series=7
+ 2426000  Attention series=7 exposure=0 readyPosition=true
+ 2433000  WindowOpen series=7 exposure=0 expectedShots=1
+ 2436000  WindowClose series=7 exposure=0
+ 2436000  Attention series=7 exposure=1 readyPosition=true
+ 2437000  AfterWindowEnd series=7 exposure=0
+ 2443000  WindowOpen series=7 exposure=1 expectedShots=1
+ 2446000  WindowClose series=7 exposure=1
+ 2446000  Attention series=7 exposure=2 readyPosition=true
+ 2447000  AfterWindowEnd series=7 exposure=1
+ 2453000  WindowOpen series=7 exposure=2 expectedShots=1
+ 2456000  WindowClose series=7 exposure=2
+ 2456000  Attention series=7 exposure=3 readyPosition=true
+ 2457000  AfterWindowEnd series=7 exposure=2
+ 2463000  WindowOpen series=7 exposure=3 expectedShots=1
+ 2466000  WindowClose series=7 exposure=3
+ 2466000  Attention series=7 exposure=4 readyPosition=true
+ 2467000  AfterWindowEnd series=7 exposure=3
+ 2473000  WindowOpen series=7 exposure=4 expectedShots=1
+ 2476000  WindowClose series=7 exposure=4
+ 2477000  AfterWindowEnd series=7 exposure=4
+ 2477000  SeriesComplete series=7
+ 2477000  InterSeriesRest series=7
+ 2507000  SeriesStart series=8
+ 2507000  LoadStart series=8
+ 2567000  Attention series=8 exposure=0 readyPosition=true
+ 2574000  WindowOpen series=8 exposure=0 expectedShots=1
+ 2577000  WindowClose series=8 exposure=0
+ 2577000  Attention series=8 exposure=1 readyPosition=true
+ 2578000  AfterWindowEnd series=8 exposure=0
+ 2584000  WindowOpen series=8 exposure=1 expectedShots=1
+ 2587000  WindowClose series=8 exposure=1
+ 2587000  Attention series=8 exposure=2 readyPosition=true
+ 2588000  AfterWindowEnd series=8 exposure=1
+ 2594000  WindowOpen series=8 exposure=2 expectedShots=1
+ 2597000  WindowClose series=8 exposure=2
+ 2597000  Attention series=8 exposure=3 readyPosition=true
+ 2598000  AfterWindowEnd series=8 exposure=2
+ 2604000  WindowOpen series=8 exposure=3 expectedShots=1
+ 2607000  WindowClose series=8 exposure=3
+ 2607000  Attention series=8 exposure=4 readyPosition=true
+ 2608000  AfterWindowEnd series=8 exposure=3
+ 2614000  WindowOpen series=8 exposure=4 expectedShots=1
+ 2617000  WindowClose series=8 exposure=4
+ 2618000  AfterWindowEnd series=8 exposure=4
+ 2618000  SeriesComplete series=8
+ 2618000  InterSeriesRest series=8
+ 2648000  SeriesStart series=9
+ 2648000  LoadStart series=9
+ 2708000  Attention series=9 exposure=0 readyPosition=true
+ 2715000  WindowOpen series=9 exposure=0 expectedShots=1
+ 2718000  WindowClose series=9 exposure=0
+ 2718000  Attention series=9 exposure=1 readyPosition=true
+ 2719000  AfterWindowEnd series=9 exposure=0
+ 2725000  WindowOpen series=9 exposure=1 expectedShots=1
+ 2728000  WindowClose series=9 exposure=1
+ 2728000  Attention series=9 exposure=2 readyPosition=true
+ 2729000  AfterWindowEnd series=9 exposure=1
+ 2735000  WindowOpen series=9 exposure=2 expectedShots=1
+ 2738000  WindowClose series=9 exposure=2
+ 2738000  Attention series=9 exposure=3 readyPosition=true
+ 2739000  AfterWindowEnd series=9 exposure=2
+ 2745000  WindowOpen series=9 exposure=3 expectedShots=1
+ 2748000  WindowClose series=9 exposure=3
+ 2748000  Attention series=9 exposure=4 readyPosition=true
+ 2749000  AfterWindowEnd series=9 exposure=3
+ 2755000  WindowOpen series=9 exposure=4 expectedShots=1
+ 2758000  WindowClose series=9 exposure=4
+ 2759000  AfterWindowEnd series=9 exposure=4
+ 2759000  SeriesComplete series=9
+ 2759000  InterSeriesRest series=9
+ 2789000  SeriesStart series=10
+ 2789000  LoadStart series=10
+ 2849000  Attention series=10 exposure=0 readyPosition=true
+ 2856000  WindowOpen series=10 exposure=0 expectedShots=1
+ 2859000  WindowClose series=10 exposure=0
+ 2859000  Attention series=10 exposure=1 readyPosition=true
+ 2860000  AfterWindowEnd series=10 exposure=0
+ 2866000  WindowOpen series=10 exposure=1 expectedShots=1
+ 2869000  WindowClose series=10 exposure=1
+ 2869000  Attention series=10 exposure=2 readyPosition=true
+ 2870000  AfterWindowEnd series=10 exposure=1
+ 2876000  WindowOpen series=10 exposure=2 expectedShots=1
+ 2879000  WindowClose series=10 exposure=2
+ 2879000  Attention series=10 exposure=3 readyPosition=true
+ 2880000  AfterWindowEnd series=10 exposure=2
+ 2886000  WindowOpen series=10 exposure=3 expectedShots=1
+ 2889000  WindowClose series=10 exposure=3
+ 2889000  Attention series=10 exposure=4 readyPosition=true
+ 2890000  AfterWindowEnd series=10 exposure=3
+ 2896000  WindowOpen series=10 exposure=4 expectedShots=1
+ 2899000  WindowClose series=10 exposure=4
+ 2900000  AfterWindowEnd series=10 exposure=4
+ 2900000  SeriesComplete series=10
+ 2900000  InterSeriesRest series=10
+ 2930000  SeriesStart series=11
+ 2930000  LoadStart series=11
+ 2990000  Attention series=11 exposure=0 readyPosition=true
+ 2997000  WindowOpen series=11 exposure=0 expectedShots=1
+ 3000000  WindowClose series=11 exposure=0
+ 3000000  Attention series=11 exposure=1 readyPosition=true
+ 3001000  AfterWindowEnd series=11 exposure=0
+ 3007000  WindowOpen series=11 exposure=1 expectedShots=1
+ 3010000  WindowClose series=11 exposure=1
+ 3010000  Attention series=11 exposure=2 readyPosition=true
+ 3011000  AfterWindowEnd series=11 exposure=1
+ 3017000  WindowOpen series=11 exposure=2 expectedShots=1
+ 3020000  WindowClose series=11 exposure=2
+ 3020000  Attention series=11 exposure=3 readyPosition=true
+ 3021000  AfterWindowEnd series=11 exposure=2
+ 3027000  WindowOpen series=11 exposure=3 expectedShots=1
+ 3030000  WindowClose series=11 exposure=3
+ 3030000  Attention series=11 exposure=4 readyPosition=true
+ 3031000  AfterWindowEnd series=11 exposure=3
+ 3037000  WindowOpen series=11 exposure=4 expectedShots=1
+ 3040000  WindowClose series=11 exposure=4
+ 3041000  AfterWindowEnd series=11 exposure=4
+ 3041000  SeriesComplete series=11
+ 3041000  InterSeriesRest series=11
+ 3071000  SeriesStart series=12
+ 3071000  LoadStart series=12
+ 3131000  Attention series=12 exposure=0 readyPosition=true
+ 3138000  WindowOpen series=12 exposure=0 expectedShots=1
+ 3141000  WindowClose series=12 exposure=0
+ 3141000  Attention series=12 exposure=1 readyPosition=true
+ 3142000  AfterWindowEnd series=12 exposure=0
+ 3148000  WindowOpen series=12 exposure=1 expectedShots=1
+ 3151000  WindowClose series=12 exposure=1
+ 3151000  Attention series=12 exposure=2 readyPosition=true
+ 3152000  AfterWindowEnd series=12 exposure=1
+ 3158000  WindowOpen series=12 exposure=2 expectedShots=1
+ 3161000  WindowClose series=12 exposure=2
+ 3161000  Attention series=12 exposure=3 readyPosition=true
+ 3162000  AfterWindowEnd series=12 exposure=2
+ 3168000  WindowOpen series=12 exposure=3 expectedShots=1
+ 3171000  WindowClose series=12 exposure=3
+ 3171000  Attention series=12 exposure=4 readyPosition=true
+ 3172000  AfterWindowEnd series=12 exposure=3
+ 3178000  WindowOpen series=12 exposure=4 expectedShots=1
+ 3181000  WindowClose series=12 exposure=4
+ 3182000  AfterWindowEnd series=12 exposure=4
+ 3182000  SeriesComplete series=12
+ 3182000  InterSeriesRest series=12
+ 3212000  SeriesStart series=13
+ 3212000  LoadStart series=13
+ 3272000  Attention series=13 exposure=0 readyPosition=true
+ 3279000  WindowOpen series=13 exposure=0 expectedShots=1
+ 3282000  WindowClose series=13 exposure=0
+ 3282000  Attention series=13 exposure=1 readyPosition=true
+ 3283000  AfterWindowEnd series=13 exposure=0
+ 3289000  WindowOpen series=13 exposure=1 expectedShots=1
+ 3292000  WindowClose series=13 exposure=1
+ 3292000  Attention series=13 exposure=2 readyPosition=true
+ 3293000  AfterWindowEnd series=13 exposure=1
+ 3299000  WindowOpen series=13 exposure=2 expectedShots=1
+ 3302000  WindowClose series=13 exposure=2
+ 3302000  Attention series=13 exposure=3 readyPosition=true
+ 3303000  AfterWindowEnd series=13 exposure=2
+ 3309000  WindowOpen series=13 exposure=3 expectedShots=1
+ 3312000  WindowClose series=13 exposure=3
+ 3312000  Attention series=13 exposure=4 readyPosition=true
+ 3313000  AfterWindowEnd series=13 exposure=3
+ 3319000  WindowOpen series=13 exposure=4 expectedShots=1
+ 3322000  WindowClose series=13 exposure=4
+ 3323000  AfterWindowEnd series=13 exposure=4
+ 3323000  SeriesComplete series=13
+ 3323000  SessionComplete
