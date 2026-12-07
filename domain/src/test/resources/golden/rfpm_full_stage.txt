@@ -1,6 +1,6 @@
        0  SeriesStart series=0
        0  LoadStart series=0
-   60000  ReadyPrompt series=0 exposure=0
+   60000  Attention series=0 exposure=0 readyPosition=true
    67000  WindowOpen series=0 exposure=0 expectedShots=5
    75000  WindowClose series=0 exposure=0
    76000  AfterWindowEnd series=0 exposure=0
@@ -8,7 +8,7 @@
    76000  InterSeriesRest series=0
   106000  SeriesStart series=1
   106000  LoadStart series=1
-  166000  ReadyPrompt series=1 exposure=0
+  166000  Attention series=1 exposure=0 readyPosition=true
   173000  WindowOpen series=1 exposure=0 expectedShots=5
   181000  WindowClose series=1 exposure=0
   182000  AfterWindowEnd series=1 exposure=0
@@ -16,7 +16,7 @@
   182000  InterSeriesRest series=1
   212000  SeriesStart series=2
   212000  LoadStart series=2
-  272000  ReadyPrompt series=2 exposure=0
+  272000  Attention series=2 exposure=0 readyPosition=true
   279000  WindowOpen series=2 exposure=0 expectedShots=5
   285000  WindowClose series=2 exposure=0
   286000  AfterWindowEnd series=2 exposure=0
@@ -24,7 +24,7 @@
   286000  InterSeriesRest series=2
   316000  SeriesStart series=3
   316000  LoadStart series=3
-  376000  ReadyPrompt series=3 exposure=0
+  376000  Attention series=3 exposure=0 readyPosition=true
   383000  WindowOpen series=3 exposure=0 expectedShots=5
   389000  WindowClose series=3 exposure=0
   390000  AfterWindowEnd series=3 exposure=0
@@ -32,7 +32,7 @@
   390000  InterSeriesRest series=3
   420000  SeriesStart series=4
   420000  LoadStart series=4
-  480000  ReadyPrompt series=4 exposure=0
+  480000  Attention series=4 exposure=0 readyPosition=true
   487000  WindowOpen series=4 exposure=0 expectedShots=5
   491000  WindowClose series=4 exposure=0
   492000  AfterWindowEnd series=4 exposure=0
@@ -40,7 +40,7 @@
   492000  InterSeriesRest series=4
   522000  SeriesStart series=5
   522000  LoadStart series=5
-  582000  ReadyPrompt series=5 exposure=0
+  582000  Attention series=5 exposure=0 readyPosition=true
   589000  WindowOpen series=5 exposure=0 expectedShots=5
   593000  WindowClose series=5 exposure=0
   594000  AfterWindowEnd series=5 exposure=0

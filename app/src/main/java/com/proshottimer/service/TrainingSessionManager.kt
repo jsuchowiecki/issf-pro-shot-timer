@@ -1,5 +1,6 @@
 package com.proshottimer.service
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -88,7 +89,8 @@ class TrainingSessionManager(
 
     /** @param micPermitted RECORD_AUDIO granted; false = cues-only mode. */
     suspend fun start(param: ScopeParam, micPermitted: Boolean) {
-        val plan = SessionPlanner.plan(param.event, param.scope)
+        val timing = settingsRepo.timingConfig(settingsRepo.get(), param.event == IssfEvent.DRY_FIRE)
+        val plan = SessionPlanner.plan(param.event, param.scope, timing.sightingSeries, timing.ruleset)
         startPlan(
             plan = plan.map { param.event to it },
             scopeLabel = param.encode(),
@@ -104,8 +106,11 @@ class TrainingSessionManager(
      * programs use the live-fire preset; noted in the README).
      */
     suspend fun startProgram(blocks: List<ScopeParam>, micPermitted: Boolean) {
-        val plan = blocks.flatMap { b -> SessionPlanner.plan(b.event, b.scope).map { b.event to it } }
-        val labels = blocks.flatMap { b -> SessionPlanner.plan(b.event, b.scope).map { b.encode() } }
+        // Programs are drills: no sighting series, but the rulebook edition still decides lengths.
+        val ruleset = settingsRepo.timingConfig(settingsRepo.get(), forDryFire = false).ruleset
+        val plans = blocks.map { b -> b to SessionPlanner.plan(b.event, b.scope, sighting = false, ruleset = ruleset) }
+        val plan = plans.flatMap { (b, specs) -> specs.map { b.event to it } }
+        val labels = plans.flatMap { (b, specs) -> specs.map { b.encode() } }
         startPlan(plan, scopeLabel = null, dryFire = blocks.all { it.event == IssfEvent.DRY_FIRE }, micPermitted, labels)
     }
 
@@ -142,7 +147,10 @@ class TrainingSessionManager(
         detection = det
 
         sessionDbId = trainingRepo.startSession(System.currentTimeMillis())
-        SessionForegroundService.start(context)
+        // A microphone-type foreground service without RECORD_AUDIO throws a
+        // SecurityException on Android 14+; cues-only sessions use playback only.
+        SessionForegroundService.start(context, withMicrophone = micPermitted)
+        silenceInterruptions()
 
         scope.launch {
             p.events.collect { event ->
@@ -226,6 +234,7 @@ class TrainingSessionManager(
             firstShotReactionMs = pending.feedback.analysis.firstShotReactionMs,
             verdictText = verdictText,
             actualElapsedMs = pending.windows.firstNotNullOfOrNull { it.actualElapsedMs },
+            sighting = pending.spec.sighting,
         )
         closeReview()
     }
@@ -261,6 +270,7 @@ class TrainingSessionManager(
         audioEngine.closeOutput()
         abandonAudioFocus()
         restoreVolume()
+        restoreInterruptions()
         // Close the DB session on ANY exit (Stop button, leaving range mode),
         // not only on full completion - otherwise History shows "in progress"
         // forever and abandoned starts pile up as empty rows.
@@ -296,6 +306,30 @@ class TrainingSessionManager(
             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0)
         }
         savedVolume = null
+    }
+
+    /* ------------------------------------------------------ do not disturb */
+
+    private var savedInterruptionFilter: Int? = null
+
+    /**
+     * Do Not Disturb (alarms only) for the session, when the shooter opted in and
+     * Android granted access: a call would otherwise take audio focus and abort
+     * the series. Without access the range screen shows a warning instead.
+     */
+    private fun silenceInterruptions() {
+        if (!settings.silenceDuringSession) return
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (!nm.isNotificationPolicyAccessGranted) return
+        savedInterruptionFilter = nm.currentInterruptionFilter
+        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+    }
+
+    private fun restoreInterruptions() {
+        val saved = savedInterruptionFilter ?: return
+        savedInterruptionFilter = null
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm.isNotificationPolicyAccessGranted) nm.setInterruptionFilter(saved)
     }
 
     /* ----------------------------------------------------------- audio focus */

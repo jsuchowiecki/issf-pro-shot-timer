@@ -190,7 +190,7 @@ private fun blockChoicesFor(event: IssfEvent): List<Pair<String, ScopeParam>> = 
         "10s x4" to ScopeParam(event, TrainingScope.IsolatedSeries(SeriesKind.STP_10, 4)),
     )
     IssfEvent.CFP, IssfEvent.SP -> listOf(
-        "300s x3" to ScopeParam(event, TrainingScope.IsolatedSeries(SeriesKind.PRECISION_300, 3)),
+        "Precision x3" to ScopeParam(event, TrainingScope.IsolatedSeries(SeriesKind.PRECISION, 3)),
         "Duel x6" to ScopeParam(event, TrainingScope.IsolatedSeries(SeriesKind.DUEL, 6)),
     )
     IssfEvent.DRY_FIRE -> listOf(

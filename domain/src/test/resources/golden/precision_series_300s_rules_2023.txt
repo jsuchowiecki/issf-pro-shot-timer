@@ -1,0 +1,8 @@
+       0  SeriesStart series=0
+       0  LoadStart series=0
+   60000  Attention series=0 exposure=0 readyPosition=false
+   67000  WindowOpen series=0 exposure=0 expectedShots=5
+  367000  WindowClose series=0 exposure=0
+  368000  AfterWindowEnd series=0 exposure=0
+  368000  SeriesComplete series=0
+  368000  SessionComplete

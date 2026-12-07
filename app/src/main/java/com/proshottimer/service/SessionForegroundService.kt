@@ -43,15 +43,28 @@ class SessionForegroundService : Service() {
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= 30) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            // The microphone type needs RECORD_AUDIO (a SecurityException on
+            // Android 14+ without it). Cues-only sessions run as media playback:
+            // they play the cue tones and need the same protection from Doze.
+            val withMic = intent?.getBooleanExtra(EXTRA_MICROPHONE, false) == true
+            val type = if (withMic) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            }
+            startForeground(NOTIFICATION_ID, notification, type)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
 
-        wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "proshottimer:session")
-            .apply { acquire(MAX_SESSION_MS) }
-        return START_STICKY
+        if (wakeLock == null) {
+            wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "proshottimer:session")
+                .apply { acquire(MAX_SESSION_MS) }
+        }
+        // Not sticky: after a process death there is no session to protect, and a
+        // restarted service would only hold the wake lock for up to 3 hours.
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -66,9 +79,13 @@ class SessionForegroundService : Service() {
         private const val CHANNEL_ID = "session"
         private const val NOTIFICATION_ID = 1
         private const val MAX_SESSION_MS = 3 * 60 * 60 * 1000L // hard cap: 3 h
+        private const val EXTRA_MICROPHONE = "microphone"
 
-        fun start(context: Context) {
-            context.startForegroundService(Intent(context, SessionForegroundService::class.java))
+        /** @param withMicrophone RECORD_AUDIO is granted and shot detection runs. */
+        fun start(context: Context, withMicrophone: Boolean) {
+            context.startForegroundService(
+                Intent(context, SessionForegroundService::class.java).putExtra(EXTRA_MICROPHONE, withMicrophone),
+            )
         }
 
         fun stop(context: Context) {

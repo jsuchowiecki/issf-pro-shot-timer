@@ -60,6 +60,9 @@ data class SeriesResultEntity(
     /** Cached verdict for list display; full feedback is recomputed from shots. */
     val verdictText: String,
     val programBlockId: Long? = null,
+    /** A sighting series: kept in History, left out of Statistics. */
+    @ColumnInfo(defaultValue = "0")
+    val sighting: Boolean = false,
 )
 
 /**
@@ -129,6 +132,21 @@ data class SettingsEntity(
     val loadPhaseMs: Long = 60_000,
     /** "system", "en" or "pl". */
     val language: String = "system",
+    /** IssfRuleset name. The 2025 edition is in force since 1 January 2026. */
+    @ColumnInfo(defaultValue = "ISSF_2025")
+    val issfRuleset: String = "ISSF_2025",
+    /** Add the ISSF sighting series before each stage (see SessionPlanner). */
+    @ColumnInfo(defaultValue = "0")
+    val sightingSeries: Boolean = false,
+    /** Blue/orange range colours instead of red/green, for red-green colour blindness. */
+    @ColumnInfo(defaultValue = "0")
+    val colorBlindPalette: Boolean = false,
+    /** Force full screen brightness while range mode is showing (sunlit benches). */
+    @ColumnInfo(defaultValue = "1")
+    val maxBrightness: Boolean = true,
+    /** Switch on Do Not Disturb (alarms only) for the session, so a call cannot abort a series. */
+    @ColumnInfo(defaultValue = "0")
+    val silenceDuringSession: Boolean = false,
 )
 
 /* ------------------------------------------------------------------- DAOs -- */
@@ -160,6 +178,8 @@ interface SeriesDao {
     @Query("SELECT * FROM series_results WHERE sessionId = :sessionId ORDER BY id")
     fun bySession(sessionId: Long): Flow<List<SeriesResultEntity>>
     @Query("SELECT * FROM series_results ORDER BY recordedAtEpochMs") suspend fun all(): List<SeriesResultEntity>
+    @Query("SELECT * FROM series_results WHERE sighting = 0 ORDER BY recordedAtEpochMs")
+    suspend fun allMatchSeries(): List<SeriesResultEntity>
     @Query("SELECT * FROM shots WHERE seriesId = :seriesId AND corrected = :corrected ORDER BY offsetMs")
     suspend fun shots(seriesId: Long, corrected: Boolean): List<ShotEntity>
     @Query("DELETE FROM shots WHERE seriesId = :seriesId AND corrected = 1") suspend fun deleteCorrected(seriesId: Long)
@@ -200,7 +220,7 @@ interface SettingsDao {
         SessionEntity::class, SeriesResultEntity::class, ShotEntity::class,
         ProgramEntity::class, ProgramBlockEntity::class, SettingsEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -231,9 +251,31 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v4: ISSF 2025 rulebook. Settings gain the ruleset and the range-safety
+         * options; series gain the sighting flag. The precision kind was renamed
+         * from PRECISION_300 (its length now depends on the ruleset), so stored
+         * series and program blocks are rewritten to the new name.
+         */
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE settings ADD COLUMN issfRuleset TEXT NOT NULL DEFAULT 'ISSF_2025'")
+                db.execSQL("ALTER TABLE settings ADD COLUMN sightingSeries INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE settings ADD COLUMN colorBlindPalette INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE settings ADD COLUMN maxBrightness INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE settings ADD COLUMN silenceDuringSession INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE series_results ADD COLUMN sighting INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE series_results SET seriesKind = 'PRECISION' WHERE seriesKind = 'PRECISION_300'")
+                db.execSQL(
+                    "UPDATE program_blocks SET scopeCode = REPLACE(scopeCode, '~PRECISION_300~', '~PRECISION~') " +
+                        "WHERE scopeCode LIKE '%~PRECISION_300~%'",
+                )
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "proshottimer.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

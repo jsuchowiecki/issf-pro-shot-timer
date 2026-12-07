@@ -14,8 +14,15 @@ sealed class Verdict {
     /** All expected shots in the window; split spread is wide. */
     data class CleanButUneven(val splitStdDevMs: Double) : Verdict()
 
+    /**
+     * Slow-fire series (STP 150 s, precision): all shots in the window. Split
+     * rhythm is not a quality measure there, so the verdict reports pace instead.
+     */
+    data class CleanSlowFire(val totalTimeUsedMs: Long?) : Verdict()
+
     /** All shots present, at least one after the close. */
-    data class LateShot(val shotNumber: Int, val lateByMs: Long) : Verdict()
+    /** [withinEstTolerance]: an EST would still have recorded the shot (see AnalyzedShot). */
+    data class LateShot(val shotNumber: Int, val lateByMs: Long, val withinEstTolerance: Boolean = false) : Verdict()
 
     /** All shots present, at least one before the open. */
     data class EarlyShot(val shotNumber: Int, val earlyByMs: Long) : Verdict()
@@ -58,6 +65,9 @@ object FeedbackComputer {
     /** Splits tighter than this stddev read as "consistent" in the verdict. */
     const val CONSISTENT_SPLIT_STDDEV_MS = 150.0
 
+    /** Series where each shot is aimed on its own; split consistency means nothing there. */
+    private val SLOW_FIRE_KINDS = setOf(SeriesKind.STP_150, SeriesKind.PRECISION)
+
     fun compute(spec: SeriesSpec, analysis: SeriesAnalysis): SeriesFeedback {
         val splitsComplete = analysis.isComplete
         val fastest = if (splitsComplete) analysis.splits.minOrNull() else null
@@ -85,7 +95,7 @@ object FeedbackComputer {
             return when {
                 a.shotCount == 0 -> Verdict.NoShotDetected
                 a.shotCount > 1 -> Verdict.DryFireMultipleOnsets(a.shotCount)
-                a.shots[0].isLate -> Verdict.LateShot(1, lateBy(spec, a.shots[0]))
+                a.shots[0].isLate -> Verdict.LateShot(1, lateBy(spec, a.shots[0]), a.shots[0].withinEstTolerance)
                 else -> Verdict.CleanConsistent(0.0)
             }
         }
@@ -96,7 +106,7 @@ object FeedbackComputer {
 
         val firstLate = a.shots.withIndex().firstOrNull { it.value.isLate }
         if (firstLate != null) {
-            return Verdict.LateShot(firstLate.index + 1, lateBy(spec, firstLate.value))
+            return Verdict.LateShot(firstLate.index + 1, lateBy(spec, firstLate.value), firstLate.value.withinEstTolerance)
         }
         val firstEarly = a.shots.withIndex().firstOrNull { it.value.isEarly }
         if (firstEarly != null) {
@@ -108,6 +118,8 @@ object FeedbackComputer {
             return if (missed > 0) Verdict.DuelMissedExposures(missed, a.perExposure.size)
             else Verdict.DuelClean(duelSpread ?: 0)
         }
+
+        if (spec.kind in SLOW_FIRE_KINDS) return Verdict.CleanSlowFire(a.totalTimeUsedMs)
 
         val sd = a.splitStdDevMs
         return when {

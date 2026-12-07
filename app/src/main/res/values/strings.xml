@@ -30,9 +30,9 @@
     <string name="scope_stage">Stage (8,8,6,6,4,4)</string>
     <string name="scope_stage_20">Stage · 20 s ×4</string>
     <string name="scope_stage_10">Stage · 10 s ×4</string>
-    <string name="scope_precision_series">Precision series (300 s)</string>
+    <string name="scope_precision_series">Precision series</string>
     <string name="scope_duel_series">Duel series (3 s / 7 s ×5)</string>
-    <string name="scope_precision_stage">Precision stage (6 × 300 s)</string>
+    <string name="scope_precision_stage">Precision stage (6 series)</string>
     <string name="scope_duel_stage">Duel stage (6 series)</string>
     <string name="scope_match">Full match</string>
     <string name="scope_custom">Custom time</string>
@@ -58,9 +58,16 @@
     <string name="range_begin_series">START SERIES</string>
     <string name="range_bt_warning">Bluetooth audio may lag — trust the screen</string>
     <string name="range_cues_only">No microphone — cues only, no shot detection</string>
+    <string name="range_sighting">SIGHTING SERIES</string>
+    <string name="range_hold_stop">Hold to stop</string>
+    <string name="range_hold_pause">Hold to pause</string>
+    <string name="range_hold_advance">Hold to advance</string>
+    <string name="range_low_battery">Battery %1$d%% — charge before a long stage</string>
+    <string name="range_dnd_missing">Do Not Disturb is not allowed — a call will abort the series</string>
     <string name="phase_armed">READY TO START</string>
     <string name="phase_load">LOAD</string>
     <string name="phase_ready">READY</string>
+    <string name="phase_attention">ATTENTION</string>
     <string name="phase_fire">FIRE</string>
     <string name="phase_closed">CLOSED</string>
     <string name="phase_rest">REST</string>
@@ -97,6 +104,9 @@
     <string name="verdict_clean_consistent">All shots in window, splits consistent</string>
     <string name="verdict_clean_uneven">All shots in window, uneven rhythm (SD %1$s)</string>
     <string name="verdict_late">Shot %1$d OT by %2$s</string>
+    <string name="verdict_late_est">Shot %1$d OT by %2$s, inside EST tolerance (an electronic target would still count it)</string>
+    <string name="verdict_clean_slow_fire">All shots in window, %1$s used</string>
+    <string name="metric_est_ok">EST ok</string>
     <string name="verdict_early">Shot %1$d early by %2$s</string>
     <string name="verdict_shortfall">Detected %1$d of %2$d shots — no rhythm computed</string>
     <string name="verdict_surplus">Detected %1$d shots, expected %2$d — remove extras</string>
@@ -155,6 +165,16 @@
     <string name="settings_haptic_cues">Vibration</string>
     <string name="settings_max_volume">Force maximum volume</string>
     <string name="settings_cues_hint">Under hearing protection the tones are inaudible anyway — the screen is the real signal. Turning cues off removes the blanking around each window edge and detects OT shots right after the close.</string>
+    <string name="settings_rules">ISSF rules</string>
+    <string name="settings_ruleset_2025">ISSF 2025 (in force since 1 Jan 2026, precision 240 s)</string>
+    <string name="settings_ruleset_2023">ISSF 2023 (precision 300 s)</string>
+    <string name="settings_sighting">Sighting series before each stage</string>
+    <string name="settings_rules_hint">Every 25 m series starts with ATTENTION: red for 7 s, then green (rules 8.7.6.3 to 8.7.6.5). A ready interval other than 7 s, or jitter, is training only.</string>
+    <string name="settings_range_screen">Range screen</string>
+    <string name="settings_color_blind">Colour-blind palette (blue and orange)</string>
+    <string name="settings_max_brightness">Full brightness in range mode</string>
+    <string name="settings_silence">Do Not Disturb during sessions</string>
+    <string name="settings_silence_hint">Silences calls and notifications while a session runs (alarms still sound), so a call cannot abort a series. Android asks you once to allow this.</string>
     <string name="settings_timing">Timing</string>
     <string name="settings_ready_interval">Ready interval: %1$.1f s</string>
     <string name="settings_ready_jitter">Randomize ready interval ±1 s</string>
@@ -173,7 +193,7 @@
     <string name="kind_stp_150">STP 150 s</string>
     <string name="kind_stp_20">STP 20 s</string>
     <string name="kind_stp_10">STP 10 s</string>
-    <string name="kind_precision">Precision 300 s</string>
+    <string name="kind_precision">Precision</string>
     <string name="kind_duel">Duel 3 s</string>
     <string name="kind_dry">Dry-fire</string>
     <string name="kind_custom">Custom</string>
@@ -181,6 +201,7 @@
     <string name="label_stage">Stage</string>
     <string name="label_reps">×%1$d</string>
     <string name="label_dry_window">Dry-fire %1$.1f s</string>
+    <string name="label_sighting">Sighting</string>
 
     <!-- Stop confirmation -->
     <string name="stop_confirm_title">End session?</string>
