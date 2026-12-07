@@ -86,6 +86,18 @@ class ShotDetectionController(
         return synchronized(lock) { onsets.filter { it in from..seriesCompleteMs } }
     }
 
+    /**
+     * Drops every onset at or after [sessionMs]. Used when an aborted series is
+     * repeated: the timeline is rewound, so the aborted attempt's onsets would
+     * otherwise be counted as shots of the repeat.
+     */
+    fun discardOnsetsFrom(sessionMs: Long) {
+        synchronized(lock) {
+            onsets.removeAll { it >= sessionMs }
+            _onsetCount.value = onsets.size
+        }
+    }
+
     fun stop() {
         job?.cancel()
         job = null

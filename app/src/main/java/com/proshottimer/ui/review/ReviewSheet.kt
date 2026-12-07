@@ -39,12 +39,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.proshottimer.R
 import com.proshottimer.data.repo.CorrectedShot
+import com.proshottimer.domain.analysis.ShotPlacement
 import com.proshottimer.domain.analysis.Verdict
 import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.model.ShotSource
 import com.proshottimer.service.PendingSeries
 import com.proshottimer.service.TrainingSessionManager
 import com.proshottimer.ui.theme.LocalRangePalette
+import com.proshottimer.ui.theme.RangeColors
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -81,87 +83,112 @@ fun ReviewSheet(
     }
 
     val analysis = current.feedback.analysis
-    val verdictText = verdictText(current.feedback.verdict)
+    val verdictText = verdictText(current.feedback.verdict, current.micWasAvailable)
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        // Save and Discard stay pinned below the scrolling content: in landscape
+        // the review is taller than the screen and they would sit off the bottom.
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                stringResource(R.string.review_title, pending.seriesIndex + 1),
-                style = MaterialTheme.typography.headlineSmall,
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    stringResource(R.string.review_title, pending.seriesIndex + 1),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
 
-            // Detected-vs-expected: prominent, never blocking (spec 7).
-            if (analysis.countMismatch || !pending.micWasAvailable) {
-                Surface(color = Color(0x33FFC400)) {
-                    Text(
-                        text = if (!pending.micWasAvailable) {
-                            stringResource(R.string.review_no_mic)
+                // Detected-vs-expected: prominent, never blocking (spec 7).
+                if (analysis.countMismatch || !pending.micWasAvailable) {
+                    Surface(color = Color(0x33FFC400)) {
+                        Text(
+                            text = if (!pending.micWasAvailable) {
+                                stringResource(R.string.review_no_mic)
+                            } else {
+                                stringResource(
+                                    R.string.review_count_mismatch,
+                                    analysis.shotCount,
+                                    analysis.expectedShots,
+                                )
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(12.dp).fillMaxWidth(),
+                        )
+                    }
+                }
+
+                Text(verdictText, style = MaterialTheme.typography.titleLarge)
+
+                FeedbackMetrics(current)
+
+                Text(
+                    stringResource(
+                        if (LocalRangePalette.current == RangeColors.ColorBlind) {
+                            R.string.review_timeline_hint_color_blind
                         } else {
-                            stringResource(R.string.review_count_mismatch, analysis.shotCount, analysis.expectedShots)
+                            R.string.review_timeline_hint
                         },
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(12.dp).fillMaxWidth(),
-                    )
+                    ),
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                ShotTimeline(
+                    pending = current,
+                    selected = selectedShot,
+                    onSelect = { selectedShot = it },
+                    // One snapshot per drag gesture, not per pointer delta.
+                    onNudgeStart = { pushUndo() },
+                    onNudge = { index, newOffset ->
+                        edit(
+                            current.corrected.mapIndexed { i, s ->
+                                if (i == index) CorrectedShot(newOffset, ShotSource.ADJUSTED, s.isLate) else s
+                            },
+                        )
+                    },
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = {
+                        // Never on top of an existing shot, and selected, so it can be dragged at once.
+                        val zero = current.windows.first().openAtMs
+                        val offset = ShotPlacement.nextAddedShotMs(
+                            current.windows,
+                            current.corrected.map { it.offsetMs + zero },
+                        ) - zero
+                        pushUndo()
+                        edit(current.corrected + CorrectedShot(offset, ShotSource.ADDED, isLate = false))
+                        selectedShot = current.corrected.indexOfFirst { it.offsetMs == offset }
+                    }) { Text(stringResource(R.string.review_add_shot)) }
+
+                    OutlinedButton(
+                        onClick = {
+                            if (selectedShot in current.corrected.indices) {
+                                pushUndo()
+                                edit(current.corrected.filterIndexed { i, _ -> i != selectedShot })
+                                selectedShot = -1
+                            }
+                        },
+                        enabled = selectedShot >= 0,
+                    ) { Text(stringResource(R.string.review_delete_shot)) }
+
+                    OutlinedButton(
+                        onClick = { edit(undoStack.removeAt(undoStack.lastIndex)) },
+                        enabled = undoStack.isNotEmpty(),
+                    ) { Text(stringResource(R.string.review_undo)) }
+                }
+
+                // Only meaningful when the microphone actually listened.
+                if (current.micWasAvailable) {
+                    Text(stringResource(R.string.review_detection_limits), style = MaterialTheme.typography.bodySmall)
                 }
             }
-
-            Text(verdictText, style = MaterialTheme.typography.titleLarge)
-
-            FeedbackMetrics(current)
-
-            Text(stringResource(R.string.review_timeline_hint), color = MaterialTheme.colorScheme.secondary)
-            ShotTimeline(
-                pending = current,
-                selected = selectedShot,
-                onSelect = { selectedShot = it },
-                // One snapshot per drag gesture, not per pointer delta.
-                onNudgeStart = { pushUndo() },
-                onNudge = { index, newOffset ->
-                    edit(
-                        current.corrected.mapIndexed { i, s ->
-                            if (i == index) CorrectedShot(newOffset, ShotSource.ADJUSTED, s.isLate) else s
-                        },
-                    )
-                },
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = {
-                    // Adds a shot mid-window of the first un-filled exposure.
-                    val zero = current.windows.first().openAtMs
-                    val target = current.windows.firstOrNull { w ->
-                        current.corrected.none { it.offsetMs + zero in w.openAtMs..w.closeAtMs }
-                    } ?: current.windows.first()
-                    val offset = (target.openAtMs + target.nominalDurationMs / 2) - zero
-                    pushUndo()
-                    edit(current.corrected + CorrectedShot(offset, ShotSource.ADDED, isLate = false))
-                }) { Text(stringResource(R.string.review_add_shot)) }
-
-                OutlinedButton(
-                    onClick = {
-                        if (selectedShot in current.corrected.indices) {
-                            pushUndo()
-                            edit(current.corrected.filterIndexed { i, _ -> i != selectedShot })
-                            selectedShot = -1
-                        }
-                    },
-                    enabled = selectedShot >= 0,
-                ) { Text(stringResource(R.string.review_delete_shot)) }
-
-                OutlinedButton(
-                    onClick = { edit(undoStack.removeAt(undoStack.lastIndex)) },
-                    enabled = undoStack.isNotEmpty(),
-                ) { Text(stringResource(R.string.review_undo)) }
-            }
-
-            Text(stringResource(R.string.review_detection_limits), style = MaterialTheme.typography.bodySmall)
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
@@ -368,7 +395,7 @@ private fun ShotTimeline(
 }
 
 @Composable
-fun verdictText(verdict: Verdict): String = when (verdict) {
+fun verdictText(verdict: Verdict, micWasAvailable: Boolean = true): String = when (verdict) {
     is Verdict.CleanConsistent -> stringResource(R.string.verdict_clean_consistent)
     is Verdict.CleanButUneven -> stringResource(R.string.verdict_clean_uneven, formatSeconds(verdict.splitStdDevMs.roundToLong()))
     is Verdict.LateShot -> stringResource(
@@ -381,10 +408,21 @@ fun verdictText(verdict: Verdict): String = when (verdict) {
         verdict.totalTimeUsedMs?.let { formatSeconds(it) } ?: "-",
     )
     is Verdict.EarlyShot -> stringResource(R.string.verdict_early, verdict.shotNumber, formatSeconds(verdict.earlyByMs))
-    is Verdict.Shortfall -> stringResource(R.string.verdict_shortfall, verdict.detected, verdict.expected)
-    is Verdict.Surplus -> stringResource(R.string.verdict_surplus, verdict.detected, verdict.expected)
+    // Without the microphone every shot was entered by hand: "recorded", not "detected".
+    is Verdict.Shortfall -> stringResource(
+        if (micWasAvailable) R.string.verdict_shortfall else R.string.verdict_shortfall_manual,
+        verdict.detected,
+        verdict.expected,
+    )
+    is Verdict.Surplus -> stringResource(
+        if (micWasAvailable) R.string.verdict_surplus else R.string.verdict_surplus_manual,
+        verdict.detected,
+        verdict.expected,
+    )
     is Verdict.DryFireMultipleOnsets -> stringResource(R.string.verdict_dry_multi, verdict.detected)
-    is Verdict.NoShotDetected -> stringResource(R.string.verdict_no_shot)
+    is Verdict.NoShotDetected -> stringResource(
+        if (micWasAvailable) R.string.verdict_no_shot else R.string.verdict_no_shot_manual,
+    )
     is Verdict.DuelMissedExposures -> stringResource(R.string.verdict_duel_missed, verdict.missed, verdict.outOf)
     is Verdict.DuelClean -> stringResource(R.string.verdict_duel_clean, formatSeconds(verdict.reactionSpreadMs))
 }

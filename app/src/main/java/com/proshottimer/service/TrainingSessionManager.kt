@@ -264,6 +264,15 @@ class TrainingSessionManager(
         }
     }
 
+    /** The shooter chose to fire an aborted series again: rewind to it and forget what the mic heard. */
+    fun repeatAbortedSeries() {
+        val startAtMs = player?.repeatAbortedSeries() ?: return
+        detection?.discardOnsetsFrom(startAtMs)
+        // A call that took audio focus for good does not hand it back by itself.
+        requestAudioFocus(context.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+        _abortReason.value = null
+    }
+
     fun stop() {
         player?.stop()
         detection?.stop()

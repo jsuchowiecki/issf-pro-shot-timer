@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ISSF Pro Shot Timer</string>
-    <string name="ok">OK</string>
 
     <!-- Ekran główny -->
     <string name="event_rfpm">Pistolet szybkostrzelny 25 m</string>
@@ -59,9 +58,9 @@
     <string name="range_bt_warning">Dźwięk Bluetooth może się spóźniać — patrz na ekran</string>
     <string name="range_cues_only">Brak mikrofonu — tylko sygnały, bez detekcji strzałów</string>
     <string name="range_sighting">SERIA PRÓBNA</string>
-    <string name="range_hold_stop">Przytrzymaj, aby zakończyć</string>
-    <string name="range_hold_pause">Przytrzymaj, aby wstrzymać</string>
-    <string name="range_hold_advance">Przytrzymaj, aby przejść dalej</string>
+    <string name="range_hold_stop">Przytrzymaj:\nkoniec</string>
+    <string name="range_hold_pause">Przytrzymaj:\npauza</string>
+    <string name="range_hold_advance">Przytrzymaj:\ndalej</string>
     <string name="range_low_battery">Bateria %1$d%% — naładuj przed długą częścią</string>
     <string name="range_dnd_missing">Brak zgody na tryb Nie przeszkadzać — połączenie przerwie serię</string>
     <string name="phase_armed">GOTOWY DO STARTU</string>
@@ -79,12 +78,15 @@
     <string name="abort_title">Seria przerwana</string>
     <string name="abort_backgrounded">Aplikacja straciła ekran w trakcie okna (połączenie lub tło). Seria została przerwana, aby nie zapisać błędnego wyniku.</string>
     <string name="abort_generic">Seria została przerwana.</string>
+    <string name="abort_repeat_series">Powtórz serię</string>
+    <string name="abort_end_session">Zakończ trening</string>
 
     <!-- Podgląd / informacja zwrotna -->
     <string name="review_title">Seria %1$d — podgląd</string>
     <string name="review_count_mismatch">Wykryto %1$d strzałów, oczekiwano %2$d — popraw poniżej</string>
     <string name="review_no_mic">Brak detekcji w tej serii (mikrofon niedostępny). Możesz dodać strzały ręcznie.</string>
     <string name="review_timeline_hint">Dotknij strzał, aby zaznaczyć. Przeciągnij, aby przesunąć. Zielone = okno, czerwone = OT.</string>
+    <string name="review_timeline_hint_color_blind">Dotknij strzał, aby zaznaczyć. Przeciągnij, aby przesunąć. Pomarańczowe = okno, niebieskie = OT.</string>
     <string name="review_add_shot">Dodaj strzał</string>
     <string name="review_delete_shot">Usuń strzał</string>
     <string name="review_undo">Cofnij</string>
@@ -110,8 +112,11 @@
     <string name="verdict_early">Strzał %1$d za wcześnie o %2$s</string>
     <string name="verdict_shortfall">Wykryto %1$d z %2$d strzałów — rytm nieobliczony</string>
     <string name="verdict_surplus">Wykryto %1$d strzałów, oczekiwano %2$d — usuń nadmiarowe</string>
+    <string name="verdict_shortfall_manual">Zapisano %1$d z %2$d strzałów — rytm nieobliczony</string>
+    <string name="verdict_surplus_manual">Zapisano %1$d strzałów, oczekiwano %2$d — usuń nadmiarowe</string>
     <string name="verdict_dry_multi">Wykryto %1$d impulsów — prawdopodobnie hałas lub odbicie, wskaż właściwy</string>
     <string name="verdict_no_shot">Nie wykryto strzału</string>
+    <string name="verdict_no_shot_manual">Nie zapisano strzału</string>
     <string name="verdict_duel_missed">Nietrafione ukazania: %1$d z %2$d</string>
     <string name="verdict_duel_clean">Wszystkie 5 ukazań trafione, rozrzut reakcji %1$s</string>
 
