@@ -58,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -266,6 +267,11 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
     // ATTENTION to the end of the late-shot tail: the shooter holds a loaded
     // pistol and looks at the target. Nothing here may act on a single tap.
     val live = state.phase == RangePhase.READY || state.phase == RangePhase.OPEN || state.phase == RangePhase.TAIL
+    // A phone on its side has about 340 dp of height under the status bar: the
+    // portrait stack (glyph, word, 96 sp countdown, controls) does not fit, and
+    // the controls at the bottom get squashed to a sliver. Compact layout puts
+    // the glyph beside the word and shrinks the countdown and the arm button.
+    val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
 
     CompositionLocalProvider(LocalRangePalette provides palette) {
     // The color field itself stays full-bleed under the status/nav bars -
@@ -273,7 +279,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
     // screen. Only the readout/control Column needs safe-area padding.
     Box(Modifier.fillMaxSize().background(background).testTag("range_field")) {
         Column(
-            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(if (compact) 12.dp else 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -309,22 +315,36 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
             // shape and word carry the state without colour vision (or through
             // tinted shooting glasses); the colour field carries it at a glance.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                stateGlyph(state.phase)?.let { glyph ->
-                    Text(glyph, color = ink, fontSize = 72.sp, modifier = Modifier.testTag("range_glyph"))
+                val glyph = stateGlyph(state.phase)
+                val label = @Composable {
+                    Text(
+                        text = phaseLabel(state.phase, state.exposureIndex),
+                        color = if (state.phase == RangePhase.READY) palette.readyAccent else ink,
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
-                Text(
-                    text = phaseLabel(state.phase, state.exposureIndex),
-                    color = if (state.phase == RangePhase.READY) palette.readyAccent else ink,
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold,
-                )
+                if (compact) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        glyph?.let {
+                            Text(it, color = ink, fontSize = 40.sp, modifier = Modifier.testTag("range_glyph"))
+                        }
+                        label()
+                    }
+                } else {
+                    glyph?.let { Text(it, color = ink, fontSize = 72.sp, modifier = Modifier.testTag("range_glyph")) }
+                    label()
+                }
                 // Nothing is counting while armed - showing a frozen number there
                 // would read as a stalled timer.
                 if (!armed) {
                     Text(
                         text = formatCountdown(state.phaseRemainingMs),
                         color = ink,
-                        fontSize = 96.sp,
+                        fontSize = if (compact) 72.sp else 96.sp,
                     )
                 }
                 if (state.phase == RangePhase.READY && state.readyPosition) {
@@ -347,7 +367,10 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
                 ) {
                     Button(
                         onClick = { player.beginSeries() },
-                        modifier = Modifier.fillMaxWidth().height(112.dp).testTag("range_begin"),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (compact) 72.dp else 112.dp)
+                            .testTag("range_begin"),
                     ) {
                         Text(
                             stringResource(R.string.range_begin_series),
@@ -448,6 +471,9 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
 
 /** Windows at least this long show Advance while open (STP 150 s, precision). */
 private const val ADVANCE_MIN_WINDOW_MS = 20_000L
+
+/** Below this height (any phone in landscape, about 340-430 dp) the range screen uses its compact layout. */
+private const val COMPACT_HEIGHT_DP = 480
 
 /** How long a live-series control must be held. */
 private const val HOLD_MS = 1_000
