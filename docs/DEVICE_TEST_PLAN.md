@@ -22,7 +22,8 @@ loudly (never a silently short/long window).
 
 ## 2. Acoustic detection matrix (lab / range)
 
-Detection quality cannot be asserted in CI; measure it. For each cell of the
+CI compares detectors on synthetic audio only (`DetectionBenchmarkTest`); real
+accuracy has to be measured. For each cell of the
 matrix fire (or click) 20 known shots and count:
 
 - **precision** = detected true shots / all detections
@@ -61,6 +62,22 @@ closes. It must appear as a red marker, be counted in the series, and show in
 the OT metric row with its overtime. Repeat within ~0.15 s of the close with
 audio cues ON (expected: masked by the close cue — documented limitation) and
 with cues OFF (expected: detected).
+
+**Waiting check:** on a busy range, wait at least 90 s before START, then fire one
+series, and stay at least 2 minutes in the review before the next. Neither series
+may show shots you did not fire.
+
+**Adjacent lane check:** run "Calibrate with 5 shots", then fire a series while the
+next lane shoots. Count its shots that are counted as yours, that are asked about,
+and your own that are asked about.
+
+**Timestamp check (new device):** film the screen and the pistol in one 240 fps
+video, fire three single shots, and compare the time from green to muzzle flash
+with the first-shot reaction shown. Pass: within 20 ms. A constant offset means the
+device's audio timestamps are off.
+
+**Headset check:** plug in or unplug a wired headset in the middle of a window. The
+review must report lost sound, and shots after it must still be detected.
 
 ## 3. Degradation
 

@@ -94,7 +94,17 @@ object WindowsCodec {
 
 /* --------------------------------------------------------------- training -- */
 
-data class CorrectedShot(val offsetMs: Long, val source: ShotSource, val isLate: Boolean)
+data class CorrectedShot(
+    val offsetMs: Long,
+    val source: ShotSource,
+    val isLate: Boolean,
+    /** What the microphone measured; null for a shot added by hand. */
+    val level: Float? = null,
+    val confidence: Float? = null,
+)
+
+/** One sound as detected, never edited. [confidence] is null when the app itself set the sound aside. */
+data class RawOnset(val offsetMs: Long, val level: Float, val confidence: Float?)
 
 class TrainingRepository(private val db: AppDatabase) {
 
@@ -127,7 +137,7 @@ class TrainingRepository(private val db: AppDatabase) {
         repIndex: Int,
         repCount: Int,
         windows: List<WindowInfo>,
-        rawOnsetOffsetsMs: List<Long>,
+        rawOnsets: List<RawOnset>,
         corrected: List<CorrectedShot>,
         firstShotReactionMs: Long?,
         verdictText: String,
@@ -156,11 +166,12 @@ class TrainingRepository(private val db: AppDatabase) {
             ),
         )
         db.series().insertShots(
-            rawOnsetOffsetsMs.map {
-                ShotEntity(seriesId = seriesId, offsetMs = it, source = ShotSource.DETECTED.name, isLate = false, corrected = false)
-            } + corrected.map {
-                ShotEntity(seriesId = seriesId, offsetMs = it.offsetMs, source = it.source.name, isLate = it.isLate, corrected = true)
-            },
+            rawOnsets.map {
+                ShotEntity(
+                    seriesId = seriesId, offsetMs = it.offsetMs, source = ShotSource.DETECTED.name,
+                    isLate = false, corrected = false, level = it.level, confidence = it.confidence,
+                )
+            } + corrected.map { it.toEntity(seriesId) },
         )
         return seriesId
     }
@@ -174,14 +185,17 @@ class TrainingRepository(private val db: AppDatabase) {
     ) {
         db.series().replaceCorrected(
             seriesId,
-            corrected.map {
-                ShotEntity(seriesId = seriesId, offsetMs = it.offsetMs, source = it.source.name, isLate = it.isLate, corrected = true)
-            },
+            corrected.map { it.toEntity(seriesId) },
         )
         db.series().seriesById(seriesId)?.let {
             db.series().updateSeries(it.copy(firstShotReactionMs = firstShotReactionMs, verdictText = verdictText))
         }
     }
+
+    private fun CorrectedShot.toEntity(seriesId: Long) = ShotEntity(
+        seriesId = seriesId, offsetMs = offsetMs, source = source.name,
+        isLate = isLate, corrected = true, level = level, confidence = confidence,
+    )
 
     fun sessions(): Flow<List<SessionEntity>> = db.sessions().all()
     fun sessionsWithCounts(): Flow<List<SessionWithCount>> = db.sessions().allWithCounts()

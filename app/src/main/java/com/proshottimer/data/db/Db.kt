@@ -83,6 +83,13 @@ data class ShotEntity(
     val source: String, // ShotSource name
     val isLate: Boolean,
     val corrected: Boolean,
+    /** Loudness, 0..1 of full scale (Onset.level). Null for shots added by hand and before v5. */
+    val level: Float? = null,
+    /**
+     * DetectedShot.confidence. A raw row with a level but no confidence is a sound
+     * the app set aside itself: a cue tone, an echo or the target impact.
+     */
+    val confidence: Float? = null,
 )
 
 @Entity(tableName = "programs")
@@ -148,6 +155,9 @@ data class SettingsEntity(
     /** Switch on Do Not Disturb (alarms only) for the session, so a call cannot abort a series. */
     @ColumnInfo(defaultValue = "0")
     val silenceDuringSession: Boolean = false,
+    /** How loud the shooter's own shots are here, from guided calibration; null until that has run. */
+    val shotLevel: Float? = null,
+    val dryShotLevel: Float? = null,
 )
 
 /* ------------------------------------------------------------------- DAOs -- */
@@ -221,7 +231,7 @@ interface SettingsDao {
         SessionEntity::class, SeriesResultEntity::class, ShotEntity::class,
         ProgramEntity::class, ProgramBlockEntity::class, SettingsEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -274,9 +284,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v5: loudness and confidence of each shot, and the shooter's usual level.
+         * All nullable: nobody measured these for existing rows, so they stay unknown.
+         */
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE shots ADD COLUMN level REAL")
+                db.execSQL("ALTER TABLE shots ADD COLUMN confidence REAL")
+                db.execSQL("ALTER TABLE settings ADD COLUMN shotLevel REAL")
+                db.execSQL("ALTER TABLE settings ADD COLUMN dryShotLevel REAL")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "proshottimer.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

@@ -4,7 +4,7 @@ import com.proshottimer.domain.detection.Calibration
 import com.proshottimer.domain.detection.CueToneBlanking
 import com.proshottimer.domain.detection.DetectorConfig
 import com.proshottimer.domain.detection.OnsetDetector
-import kotlin.math.sqrt
+import com.proshottimer.domain.detection.ShotSelector
 
 internal class Detection(val timeMs: Long, val uncertain: Boolean)
 
@@ -12,7 +12,7 @@ internal class Detection(val timeMs: Long, val uncertain: Boolean)
 internal object DetectorUnderTest {
 
     fun detect(r: Recording): List<Detection> {
-        val floor = Calibration.noiseFloor(frameRms(r.ambient))
+        val floor = Calibration.noiseFloor(r.ambient, RATE)
         val config = if (r.dryFire) {
             DetectorConfig.dryFire(RATE, r.sensitivity, floor)
         } else {
@@ -20,17 +20,11 @@ internal object DetectorUnderTest {
         }
         val detector = OnsetDetector(config)
         val onsets = r.audio.asSequence().chunked(RATE / 10).flatMap { detector.process(it.toFloatArray()) }.toList()
-        val audible = if (r.cuesOn) CueToneBlanking.filter(onsets, CueToneBlanking.ranges(r.windows)) else onsets
-        return audible.map { Detection(it, uncertain = false) }
-    }
-
-    /** As SettingsScreen.calibrate() does it: 5 ms RMS of the unfiltered microphone signal. */
-    private fun frameRms(samples: FloatArray): List<Float> {
-        val frame = RATE * 5 / 1000
-        return (0 until samples.size / frame).map { f ->
-            var sum = 0.0
-            for (i in 0 until frame) sum += samples[f * frame + i] * samples[f * frame + i]
-            sqrt(sum / frame).toFloat()
-        }
+        return ShotSelector.select(
+            onsets,
+            blanked = if (r.cuesOn) CueToneBlanking.ranges(r.windows) else emptyList(),
+            refractoryMs = config.refractoryMs,
+            expectedShots = r.expectedShots,
+        ).map { Detection(it.timeMs, it.isUncertain) }
     }
 }

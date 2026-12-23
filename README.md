@@ -86,9 +86,11 @@ domain/   pure Kotlin, zero Android imports - unit-tested on the JVM
   engine/     SessionPlanner (event+scope -> series list)
               ScheduleBuilder (series list -> deterministic CueSchedule)
               CueSchedule.collapseWindow (manual advance, pure)
+              SessionClock (real time to schedule time, waits taken out)
   analysis/   SeriesAnalyzer (shots + windows -> SeriesAnalysis)
               FeedbackComputer (mode-aware verdict + metrics)
-  detection/  OnsetDetector (DSP), Sensitivity mapping, Calibration
+  detection/  OnsetDetector (which sounds are sudden and loud), ShotSelector
+              (which of them are shots), Calibration, ShotCalibration, CaptureClock
   stats/      Statistics (aggregates built from the same SeriesAnalysis)
 
 app/
@@ -129,14 +131,16 @@ pretends to Oboe's latency.
 
 **Bluetooth.** Bluetooth audio adds 100–300 ms of variable sink latency. The
 app detects a Bluetooth audio route, shows a persistent "trust the screen"
-warning, and can fire audio early (`audioLeadMs`) — but the schedule and the
-visual boundaries never move (asserted in `TimingAccuracyTest`).
+warning. `SessionPlayer` can also fire audio early (`audioLeadMs`), but no
+setting feeds it yet. The schedule and the visual boundaries never move
+(asserted in `TimingAccuracyTest`).
 
 **Manual start.** Every series parks in an `ARMED` state until the shooter taps
 START — you are rarely standing ready the instant a drill is selected. The
-timeline parks at the `SeriesStart` cue and the armed dwell is absorbed into
-`pausedTotalMs` (the same mechanism as the post-series review park), so arming
-can never shift a window boundary.
+timeline parks at the `SeriesStart` cue and `SessionClock` takes the wait out of
+the session time, as it does for the review and a pause, so arming can never
+shift a window boundary. It also remembers when each wait happened: a sound made
+while the timeline waited belongs to no series and is dropped.
 
 ## Feedback metric definitions
 
@@ -163,15 +167,14 @@ boundary: an onset is either in the window or OT.
 
 **Cue-tone blanking.** The phone's own open/close tones (and haptic buzz) fire
 exactly at the window boundaries and the microphone hears them as onsets. Since
-they fire at scheduled instants, detection is blanked for 150 ms after each
-open and 180 ms after each close (`CueToneBlanking`, applied only when audio or
-haptic cues are enabled; raw data stays unfiltered for audit). The close tone
-and buzz are both kept to 120 ms specifically so this blank stays short, since
-it overlaps the start of the OT zone. Residual limitation, stated honestly: an
-OT shot within ~180 ms of the close overlaps the cue acoustically and cannot be
-separated by an energy detector — add it manually in review, or switch audio
-and haptic cues off (under hearing protection the tones are inaudible anyway,
-and the screen is the designed primary channel).
+they fire at scheduled instants, sounds that start within 150 ms after each open
+and 180 ms after each close are set aside (`CueToneBlanking`, applied only when
+audio or haptic cues are enabled; the raw data keeps them for audit). They are
+removed before anything else is decided, so a tone cannot hide the shot after
+it. Residual limitation: an OT shot within ~180 ms of the close overlaps the cue
+acoustically. Add it manually in review, or switch audio and haptic cues off
+(under hearing protection the tones are inaudible anyway, and the screen is the
+designed primary channel).
 
 ## Training scope parameterization
 
@@ -185,10 +188,24 @@ blocks and a program run is one concatenated schedule.
 
 ## Acoustic detection: how it works and where it lies
 
-Pipeline (all in `domain/detection`, unit-tested with synthetic waveforms):
-first-order high-pass at 300 Hz (kills rumble/handling noise) → 5 ms RMS
-frames → rising-edge crossing of an adaptive threshold → refractory period
-(default **300 ms** live, 100 ms dry) so blast + echo + impact count once.
+Two steps, both in `domain/detection`:
+
+1. `OnsetDetector` listens to the stream: first-order high-pass at 300 Hz (kills
+   rumble and mains hum), 5 ms RMS frames, and an onset wherever a frame is above
+   the threshold **and** at least twice as loud as the 20 ms before it.
+2. `ShotSelector` looks at a whole series: it removes the cue tones, folds echoes
+   and target impacts into their shot (refractory period, default **300 ms** live,
+   100 ms dry; a clearly louder sound takes over from a quiet one), and compares
+   loudness. A sound 8 dB or more below the shooter's usual level is not counted;
+   the review asks "yours, or another lane?".
+
+The threshold is `max(calibrated floor, tracked floor) x multiplier`, capped so
+that a clipped shot can always pass it. The multiplier comes from the sensitivity
+slider. The tracked floor is the 25th percentile of the last 3 s, loud frames
+included, so it follows a room that gets louder.
+
+"Calibrate with 5 shots" in Settings sets the sensitivity from the shooter's own
+shots and remembers their level. Audio is measured as it arrives, never recorded.
 
 **Why 300 ms** (learned the hard way on a 25 m range): the loudest thing after
 the muzzle blast is the bullet *hitting the target*, heard back at the firing
@@ -205,32 +222,41 @@ escaped suppression about half the time and almost every shot registered twice
 ~0.15 s apart. 300 ms clears it with 2× margin while leaving ~3× headroom
 under the tightest genuine ISSF split (RFPM 4 s ⇒ ~0.8–0.9 s). Trade-off: two
 real shots closer than 300 ms merge into one — not achievable with a pistol in
-these events. Regression-tested in `DetectionTest`. The threshold is
-`max(calibrated ambient floor, slow EMA of current ambient) × multiplier`,
-where the multiplier comes from the sensitivity slider — higher sensitivity,
-lower multiplier, more false positives. Onset timestamps are frame-start
-resolution (±5 ms), an order of magnitude inside the ISSF 0.1 s budget.
+these events. Regression-tested in `DetectionTest`. Onset timestamps are
+frame-start resolution (±5 ms).
+
+**When a sound was made** comes from the audio system's own timestamps
+(`CaptureClock`), not from counting samples, so clock drift and lost audio do not
+move later shots. Audio lost during a series is reported in its review. A stream
+that breaks (a headset is plugged in) is reopened.
+
+**Measuring it.** `DetectionBenchmarkTest` runs 19 labelled scenarios and fails if
+any has lower recall or precision than the recorded baseline, which is the
+detector this one replaced (`domain/src/test/resources/benchmark/baseline.txt`).
+Results land in `domain/build/reports/detection-benchmark.txt`. The audio is
+synthetic: it compares detectors on equal terms, it does not predict accuracy on
+a real range.
 
 Known limitations, stated in the UI as well:
 
-- The mic cannot tell your shots from the next lane. On a busy range expect
-  surplus detections — the correction timeline is a first-class step, not an
-  apology.
-- Reverberant indoor ranges can defeat the refractory period on hard echoes;
-  raise it in Settings (60–400 ms) and re-calibrate in the actual room.
+- Loudness is the only thing that separates your shots from the next lane. A
+  neighbour who is as loud at the phone as you are will be counted, so keep the
+  phone close to your own pistol and check the review.
+- Hard echoes later than the refractory period can still count twice; raise it in
+  Settings.
 - **Dry-fire trade-off:** a striker click can sit a few dB above room tone, so
   the dry-fire preset uses a dedicated, much lower threshold range and its own
   ambient calibration. At high sensitivity a cough is a detection; since a
   dry-fire series expects exactly one shot, extra onsets are flagged
   ("likely noise or bounce — pick the real one"), never averaged.
-- A small constant capture latency (~10–30 ms device-dependent) biases all
-  onsets equally; splits and spreads are unaffected, absolute reaction times
-  carry that bias.
+- Devices without usable audio timestamps fall back to counting samples from the
+  start of capture, which leaves a small constant bias in reaction times.
 
 ## Data and auditability
 
 Every fired series stores: the scheduled per-exposure open/close instants
-(`windowsPacked`), the raw detected onsets (immutable), the corrected shot set
+(`windowsPacked`), every sound heard with its loudness and confidence
+(immutable), the corrected shot set
 (with per-shot provenance DETECTED/ADDED/ADJUSTED), manual-advance actual
 elapsed time, and the cached verdict. Statistics are recomputed from the
 corrected shots through the same analyzer that produced the on-the-spot
@@ -238,14 +264,15 @@ feedback — one code path, no drift by construction.
 
 ## Tests
 
-- `./gradlew :domain:test` — 57 JVM tests: golden schedules (reviewed files
+- `./gradlew :domain:test` — JVM tests: golden schedules (reviewed files
   under `domain/src/test/resources/golden/`), duel off-by-one guard, scope
   isolation, manual advance, analyzer boundary cases (shot at close vs +1 ms),
   feedback verdicts, no-fabricated-averages rules, dry-fire single-shot
-  invariants, detector sensitivity direction/calibration/refractory on
-  synthetic waveforms, stats consistency.
+  invariants, detector behaviour on synthetic waveforms and the detection
+  benchmark, stats consistency.
 - `./gradlew :app:connectedDebugAndroidTest` — on-device ±50 ms window
-  accuracy and the Bluetooth-lead-does-not-move-boundaries assertion.
+  accuracy, detection with a simulated microphone, and the database upgrades.
+  CI runs these on an emulator, apart from the timing test, which needs a phone.
 - `docs/DEVICE_TEST_PLAN.md` — the lab matrix (caliber × environment ×
   adjacent lane), interruption checklist, and localization render pass.
 
