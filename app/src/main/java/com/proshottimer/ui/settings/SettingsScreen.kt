@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,72 +37,77 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import com.proshottimer.R
 import com.proshottimer.data.db.SettingsEntity
 import com.proshottimer.domain.detection.CaliberPreset
-import com.proshottimer.domain.detection.Calibration
+import com.proshottimer.domain.detection.ShotCalibration
+import com.proshottimer.service.GuidedCalibration
 import com.proshottimer.ui.appContainer
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.math.sqrt
 
 @Composable
 fun SettingsScreen() {
     val container = appContainer()
     val settings by container.settings.flow().collectAsState(initial = SettingsEntity())
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val calibration = remember { GuidedCalibration(container.audioEngine) }
     var calibrating by remember { mutableStateOf(false) }
+    var shotMessage by remember { mutableStateOf<String?>(null) }
 
     fun update(transform: (SettingsEntity) -> SettingsEntity) {
         scope.launch { container.settings.update(transform) }
     }
 
-    /**
-     * Ambient calibration: capture ~2 s, compute 5 ms frame RMS values, take the
-     * domain-layer noise floor. Must be re-run in the actual range room - the
-     * threshold is only as good as the ambient sample it came from.
-     */
-    fun calibrate(dryFire: Boolean) {
-        if (calibrating) return
+    fun calibrateAmbient(dryFire: Boolean) {
         calibrating = true
         scope.launch {
-            val floor = withContext(Dispatchers.Default) {
-                if (!container.audioEngine.startCapture()) return@withContext null
-                val rate = container.audioEngine.sampleRate
-                val frame = rate * 5 / 1000
-                val frames = mutableListOf<Float>()
-                val buf = FloatArray(frame)
-                val deadline = System.currentTimeMillis() + 2_000
-                var fill = 0
-                val acc = FloatArray(frame)
-                while (System.currentTimeMillis() < deadline) {
-                    val n = container.audioEngine.readCaptured(buf)
-                    var i = 0
-                    while (i < n) {
-                        acc[fill++] = buf[i++]
-                        if (fill == frame) {
-                            var sum = 0.0
-                            for (v in acc) sum += v * v
-                            frames += sqrt(sum / frame).toFloat()
-                            fill = 0
-                        }
+            calibration.ambientFloor()?.let { f ->
+                container.settings.update {
+                    if (dryFire) it.copy(dryNoiseFloorRms = f, dryCalibrated = true) else it.copy(noiseFloorRms = f)
+                }
+            }
+            calibrating = false
+        }
+    }
+
+    fun calibrateShots(dryFire: Boolean) {
+        calibrating = true
+        scope.launch {
+            shotMessage = context.getString(R.string.settings_shots_quiet)
+            val outcome = calibration.fromShots(dryFire) { heard ->
+                shotMessage = context.getString(R.string.settings_shots_fire, heard, ShotCalibration.SHOTS)
+            }
+            if (outcome is GuidedCalibration.Outcome.Ready) {
+                container.settings.update {
+                    if (dryFire) {
+                        it.copy(
+                            dryNoiseFloorRms = outcome.noiseFloor, dryCalibrated = true,
+                            dryFireSensitivity = outcome.sensitivity, dryShotLevel = outcome.usualLevel,
+                        )
+                    } else {
+                        it.copy(
+                            noiseFloorRms = outcome.noiseFloor,
+                            micSensitivity = outcome.sensitivity, shotLevel = outcome.usualLevel,
+                        )
                     }
-                    delay(20)
-                }
-                container.audioEngine.stopCapture()
-                if (frames.isEmpty()) null else Calibration.noiseFloor(frames)
-            }
-            floor?.let { f ->
-                update {
-                    if (dryFire) it.copy(dryNoiseFloorRms = f, dryCalibrated = true)
-                    else it.copy(noiseFloorRms = f)
                 }
             }
+            shotMessage = context.getString(
+                when (outcome) {
+                    is GuidedCalibration.Outcome.Ready -> R.string.settings_shots_done
+                    GuidedCalibration.Outcome.NoMicrophone -> R.string.settings_shots_no_mic
+                    GuidedCalibration.Outcome.TooFew -> R.string.settings_shots_too_few
+                    GuidedCalibration.Outcome.TooQuiet -> R.string.settings_shots_too_quiet
+                    GuidedCalibration.Outcome.Uneven -> R.string.settings_shots_uneven
+                },
+            )
             calibrating = false
         }
     }
@@ -154,18 +160,42 @@ fun SettingsScreen() {
         // Stacked full-width: the labels are long in both languages and the
         // side-by-side layout wrapped awkwardly.
         OutlinedButton(
-            onClick = { calibrate(dryFire = false) },
+            onClick = { calibrateAmbient(dryFire = false) },
             enabled = !calibrating,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(stringResource(if (calibrating) R.string.settings_calibrating else R.string.settings_calibrate_live))
         }
         OutlinedButton(
-            onClick = { calibrate(dryFire = true) },
+            onClick = { calibrateAmbient(dryFire = true) },
             enabled = !calibrating,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(stringResource(if (calibrating) R.string.settings_calibrating else R.string.settings_calibrate_dry))
+        }
+        Text(stringResource(R.string.settings_shots_hint), style = MaterialTheme.typography.bodySmall)
+        listOf(
+            Triple(false, R.string.settings_shots_live, settings.shotLevel),
+            Triple(true, R.string.settings_shots_dry, settings.dryShotLevel),
+        ).forEach { (dryFire, label, level) ->
+            OutlinedButton(
+                onClick = { calibrateShots(dryFire) },
+                enabled = !calibrating,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(label)) }
+            if (level != null) {
+                TextButton(
+                    onClick = { update { if (dryFire) it.copy(dryShotLevel = null) else it.copy(shotLevel = null) } },
+                    enabled = !calibrating,
+                ) { Text(stringResource(R.string.settings_shots_forget)) }
+            }
+        }
+        shotMessage?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
         StepperRow(
             label = stringResource(R.string.settings_refractory, settings.refractoryMs),
@@ -223,7 +253,6 @@ fun SettingsScreen() {
         ToggleRow(stringResource(R.string.settings_max_brightness), settings.maxBrightness) { v ->
             update { it.copy(maxBrightness = v) }
         }
-        val context = LocalContext.current
         ToggleRow(stringResource(R.string.settings_silence), settings.silenceDuringSession) { v ->
             update { it.copy(silenceDuringSession = v) }
             val nm = context.getSystemService(NotificationManager::class.java)

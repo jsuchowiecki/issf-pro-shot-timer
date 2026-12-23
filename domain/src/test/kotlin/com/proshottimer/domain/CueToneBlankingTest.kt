@@ -1,6 +1,8 @@
 package com.proshottimer.domain
 
 import com.proshottimer.domain.detection.CueToneBlanking
+import com.proshottimer.domain.detection.Onset
+import com.proshottimer.domain.detection.ShotSelector
 import com.proshottimer.domain.engine.ScheduleBuilder
 import com.proshottimer.domain.engine.SessionPlanner
 import com.proshottimer.domain.model.IssfEvent
@@ -18,6 +20,13 @@ class CueToneBlankingTest {
 
     private val config = TimingConfig()
 
+    /** The selection the app runs, without a refractory period so that only blanking acts. */
+    private fun keep(timesMs: List<Long>, blanked: List<LongRange>): List<Long> =
+        ShotSelector.select(
+            timesMs.map { Onset(it, level = 0.3f, overThreshold = 5f) },
+            blanked, refractoryMs = 0, expectedShots = 5,
+        ).map { it.timeMs }
+
     @Test
     fun `onsets at the window boundaries are dropped, real shots survive`() {
         val s = ScheduleBuilder.build(
@@ -32,7 +41,7 @@ class CueToneBlankingTest {
         val closeTone = w.closeAtMs + 40
         val genuineLate = w.closeAtMs + CueToneBlanking.CLOSE_BLANK_MS + 50
 
-        val kept = CueToneBlanking.filter(
+        val kept = keep(
             listOf(openTone, realFirstShot, realLastShot, closeTone, genuineLate),
             ranges,
         )
@@ -50,7 +59,7 @@ class CueToneBlankingTest {
         // A tone artefact at every boundary, plus one real shot per exposure.
         val artefacts = s.windows.flatMap { listOf(it.openAtMs + 5, it.closeAtMs + 30) }
         val realShots = s.windows.map { it.openAtMs + 800 }
-        val kept = CueToneBlanking.filter((artefacts + realShots).sorted(), ranges)
+        val kept = keep((artefacts + realShots).sorted(), ranges)
         assertEquals(realShots.sorted(), kept)
     }
 
@@ -64,11 +73,11 @@ class CueToneBlankingTest {
 
         assertEquals(
             emptyList<Long>(),
-            CueToneBlanking.filter(listOf(w.openAtMs, w.openAtMs + CueToneBlanking.OPEN_BLANK_MS), ranges),
+            keep(listOf(w.openAtMs, w.openAtMs + CueToneBlanking.OPEN_BLANK_MS), ranges),
         )
         assertEquals(
             listOf(w.openAtMs + CueToneBlanking.OPEN_BLANK_MS + 1),
-            CueToneBlanking.filter(listOf(w.openAtMs + CueToneBlanking.OPEN_BLANK_MS + 1), ranges),
+            keep(listOf(w.openAtMs + CueToneBlanking.OPEN_BLANK_MS + 1), ranges),
         )
     }
 }

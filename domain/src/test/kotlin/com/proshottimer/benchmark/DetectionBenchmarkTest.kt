@@ -48,31 +48,31 @@ class DetectionBenchmarkTest {
         var own = 0
         var hits = 0
         var all = 0
-        var sure = 0
-        var sureHits = 0
+        var counted = 0
+        var countedHits = 0
         val errors = mutableListOf<Double>()
         for (r in s.recordings()) {
             val free = DetectorUnderTest.detect(r).toMutableList()
             own += r.ownShotsMs.size
             all += free.size
-            sure += free.count { !it.uncertain }
+            counted += free.count { !it.uncertain }
             for (t in r.ownShotsMs) {
                 val best = free.minByOrNull { abs(it.timeMs - t) } ?: continue
                 val error = abs(best.timeMs - t)
                 if (error > MATCH_MS) continue
                 free -= best
                 hits++
-                if (!best.uncertain) sureHits++
+                if (!best.uncertain) countedHits++
                 errors += error
             }
         }
         errors.sort()
         return Score(
-            s.name, own, all,
-            recall = ratio(hits, own),
-            precision = ratio(hits, all),
-            surePrecision = ratio(sureHits, sure),
-            sureRecall = ratio(sureHits, own),
+            s.name, own,
+            asked = all - counted,
+            recall = ratio(countedHits, own),
+            precision = ratio(countedHits, counted),
+            heard = ratio(hits, own),
             medianMs = percentile(errors, 0.5),
             p95Ms = percentile(errors, 0.95),
         )
@@ -85,27 +85,27 @@ class DetectionBenchmarkTest {
     private data class Score(
         val scenario: String,
         val shots: Int,
-        val detections: Int,
+        /** Uncertain sounds the review would ask about. They count neither for nor against. */
+        val asked: Int,
         val recall: Double,
         val precision: Double,
-        /** Precision and recall when detections marked uncertain are left out. */
-        val surePrecision: Double,
-        val sureRecall: Double,
+        /** Recall if the shooter answers every question correctly. */
+        val heard: Double,
         val medianMs: Double,
         val p95Ms: Double,
     ) {
         fun toRow(): String = String.format(
-            Locale.ROOT, "%-22s %6d %6d %7.3f %7.3f %8.3f %8.3f %7.1f %7.1f",
-            scenario, shots, detections, recall, precision, sureRecall, surePrecision, medianMs, p95Ms,
+            Locale.ROOT, "%-22s %6d %7.3f %9.3f %7.3f %6d %9.1f %7.1f",
+            scenario, shots, recall, precision, heard, asked, medianMs, p95Ms,
         )
 
         companion object {
             fun fromRow(row: String): Score {
                 val c = row.trim().split(Regex("\\s+"))
                 return Score(
-                    c[0], c[1].toInt(), c[2].toInt(), c[3].toDouble(), c[4].toDouble(),
-                    sureRecall = c[5].toDouble(), surePrecision = c[6].toDouble(),
-                    medianMs = c[7].toDouble(), p95Ms = c[8].toDouble(),
+                    c[0], c[1].toInt(), recall = c[2].toDouble(), precision = c[3].toDouble(),
+                    heard = c[4].toDouble(), asked = c[5].toInt(),
+                    medianMs = c[6].toDouble(), p95Ms = c[7].toDouble(),
                 )
             }
         }
@@ -119,8 +119,8 @@ class DetectionBenchmarkTest {
         const val ROUNDING = 0.0006
         const val BASELINE_SOURCE = "src/test/resources/benchmark/baseline.txt"
         val HEADER = String.format(
-            Locale.ROOT, "%-22s %6s %6s %7s %7s %8s %8s %7s %7s",
-            "scenario", "shots", "found", "recall", "precis", "sure_rec", "sure_pre", "med_ms", "p95_ms",
+            Locale.ROOT, "%-22s %6s %7s %9s %7s %6s %9s %7s",
+            "scenario", "shots", "recall", "precision", "heard", "asked", "median_ms", "p95_ms",
         )
     }
 }

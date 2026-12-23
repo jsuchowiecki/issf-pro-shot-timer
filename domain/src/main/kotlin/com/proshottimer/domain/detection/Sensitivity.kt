@@ -34,20 +34,42 @@ object Sensitivity {
     const val MIN_THRESHOLD_RMS = 1e-4f
 
     /**
+     * The threshold never goes above this. Full scale is 1.0 and a shot that clips the
+     * microphone still measures only about 0.3 over a 5 ms frame, so a multiple of a
+     * loud noise floor could otherwise ask for more than any sound can deliver. Above
+     * this level [OnsetDetector.MIN_RISE] alone keeps the noise out.
+     */
+    const val MAX_THRESHOLD_RMS = 0.15f
+
+    /**
      * @param sensitivity 0..1 slider position.
      * @param noiseFloorRms calibrated ambient RMS (see [Calibration]).
      * @param dryFire selects the dedicated dry-fire range.
-     * @return detection threshold in RMS units; strictly decreasing in sensitivity.
+     * @return detection threshold in RMS units; strictly decreasing in sensitivity between
+     *   [MIN_THRESHOLD_RMS] and [MAX_THRESHOLD_RMS].
      */
     fun threshold(sensitivity: Float, noiseFloorRms: Float, dryFire: Boolean): Float {
         val s = sensitivity.coerceIn(0f, 1f)
         val (lo, hi) = if (dryFire) DRY_MULT_MIN to DRY_MULT_MAX else LIVE_MULT_MIN to LIVE_MULT_MAX
         val mult = hi - s * (hi - lo)
-        return (noiseFloorRms * mult).coerceAtLeast(MIN_THRESHOLD_RMS)
+        return (noiseFloorRms * mult).coerceIn(MIN_THRESHOLD_RMS, MAX_THRESHOLD_RMS)
+    }
+
+    /** The slider position whose threshold is [multiplier] times the noise floor, or the nearest end. */
+    fun forMultiplier(multiplier: Float, dryFire: Boolean): Float {
+        val (lo, hi) = if (dryFire) DRY_MULT_MIN to DRY_MULT_MAX else LIVE_MULT_MIN to LIVE_MULT_MAX
+        return ((hi - multiplier) / (hi - lo)).coerceIn(0f, 1f)
     }
 }
 
 object Calibration {
+    /** Noise floor of an ambient recording, measured through the detector's own filter. */
+    fun noiseFloor(ambient: FloatArray, sampleRateHz: Int): Float {
+        val frames = mutableListOf<Float>()
+        FrameEnergy(sampleRateHz).process(ambient) { frames += it }
+        return noiseFloor(frames)
+    }
+
     /**
      * Computes the working noise floor from an ambient sample: RMS of the
      * sample, using the 90th-percentile frame so a single door slam during
