@@ -18,6 +18,8 @@ tasks.test {
     // Forward the golden-file record flag into the forked test JVM:
     //   ./gradlew :domain:test -Dgolden.record=true
     System.getProperty("golden.record")?.let { systemProperty("golden.record", it) }
+    // Same for the detection benchmark baseline: -Dbenchmark.record=true
+    System.getProperty("benchmark.record")?.let { systemProperty("benchmark.record", it) }
     testLogging {
         events("failed", "skipped")
         showStandardStreams = false
