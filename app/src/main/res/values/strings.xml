@@ -264,7 +264,10 @@
     <string name="progress_hint">One point per session, lower is better. Tap a chart to read a session.</string>
     <string name="progress_one_session">Train this once more to see a trend.</string>
     <string name="stats_series">Series fired</string>
-    <string name="chart_description">%1$s, %2$d sessions. First %3$s s, latest %4$s s, best %5$s s.</string>
+    <plurals name="chart_description">
+        <item quantity="one">%1$s, %2$d session: %3$s s.</item>
+        <item quantity="other">%1$s, %2$d sessions. First %3$s s, latest %4$s s, best %5$s s.</item>
+    </plurals>
 
     <!-- Program builder -->
     <string name="builder_untitled">My program</string>
