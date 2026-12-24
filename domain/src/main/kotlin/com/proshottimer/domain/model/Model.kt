@@ -235,6 +235,10 @@ data class TimingConfig(
      * 1 s comfortably covers a fumbled last shot; beyond it the detector stops.
      */
     val afterWindowMs: Long = 1_000,
+    /**
+     * Pause before the next LOAD. The app passes its own setting, one minute unless changed:
+     * rules 8.7.6.4 and 8.7.6.5 ask for at least that. The golden schedules are recorded with 30 s.
+     */
     val interSeriesRestMs: Long = 30_000,
     val sightingSeries: Boolean = false,
     /** Rulebook edition; decides the precision series length. */

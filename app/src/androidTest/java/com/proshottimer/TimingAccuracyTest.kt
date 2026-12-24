@@ -11,7 +11,9 @@ import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.model.TimingConfig
 import com.proshottimer.domain.model.TrainingScope
 import com.proshottimer.service.CueSink
+import com.proshottimer.service.RangeCommand
 import com.proshottimer.service.SessionPlayer
+import com.proshottimer.service.WindowTone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -43,6 +45,8 @@ class TimingAccuracyTest {
         override fun onWindowOpen() { openAtNanos = SystemClock.elapsedRealtimeNanos() }
         override fun onWindowClose() { closeAtNanos = SystemClock.elapsedRealtimeNanos() }
         override fun onPrep() {}
+        override fun onTone(tone: WindowTone) {}
+        override fun onCommand(command: RangeCommand) {}
     }
 
     @Test
@@ -93,7 +97,7 @@ class TimingAccuracyTest {
 
         val sink = RecordingSink()
         val scope = CoroutineScope(Dispatchers.Default)
-        val player = SessionPlayer(schedule, scope, sink, audioLeadMs = 200)
+        val player = SessionPlayer(schedule, scope, sink, audioLeadMs = { 200 })
         player.start()
         var waited = 0
         while (sink.closeAtNanos == 0L && waited < 8_000) {
@@ -104,9 +108,9 @@ class TimingAccuracyTest {
         player.stop()
         scope.cancel()
 
-        // With a 200 ms audio lead the recorded sink interval widens, but the
-        // WINDOW (visual state transitions driven by the same schedule) must not.
+        // The tones go out 200 ms early; the boundaries the screen follows do not move.
         assertTrue(sink.closeAtNanos > 0)
+        assertTrue(abs((sink.closeAtNanos - sink.openAtNanos) / 1_000_000 - 4_000) <= 50)
         assertEquals(4_000, player.schedule.windows.single().nominalDurationMs)
     }
 }

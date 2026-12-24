@@ -106,7 +106,7 @@ class Migration4To5Test {
 
     private fun openMigrated(): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, TEST_DB)
-            .addMigrations(AppDatabase.MIGRATION_4_5)
+            .addMigrations(AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6)
             .build()
             .also { it.openHelper.writableDatabase } // runs the migration and Room's schema validation
 
