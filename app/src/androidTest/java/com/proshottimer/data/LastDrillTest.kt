@@ -33,6 +33,7 @@ class LastDrillTest {
 
     private suspend fun save(session: Long, scope: String, shots: List<Long>, sighting: Boolean = false) = repo.saveSeries(
         session, recordedAtEpochMs = 1, IssfEvent.RFPM, SeriesKind.RFPM_6, scope, repIndex = 0, repCount = 5,
+        windowDurationMs = 6_000,
         windows = listOf(WindowInfo(0, 0, 0, 0, 6_000, 7_000, 5)), rawOnsets = emptyList(),
         corrected = shots.map { CorrectedShot(it, ShotSource.DETECTED, it > 6_000) },
         firstShotReactionMs = shots.first(), verdictText = "", actualElapsedMs = null, sighting = sighting,

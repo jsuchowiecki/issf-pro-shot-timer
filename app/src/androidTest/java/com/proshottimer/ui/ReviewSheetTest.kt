@@ -104,6 +104,14 @@ class ReviewSheetTest {
     }
 
     @Test
+    fun shotsAddedByHandAreNotCalledDetected() {
+        show(listOf(1_000, 2_000))
+        rule.onNodeWithText(text(R.string.verdict_shortfall, 2, 5)).assertExists()
+        rule.onNodeWithText(text(R.string.review_add_shot)).performClick()
+        rule.onNodeWithText(text(R.string.verdict_shortfall_manual, 3, 5)).assertExists()
+    }
+
+    @Test
     fun theTimelineIsDescribedForScreenReaders() {
         show(listOf(1_000, 2_000, 3_000, 4_000, 6_200), uncertain = listOf(2_500))
         val expected = rule.activity.resources.getQuantityString(R.plurals.timeline_shots, 5, 5) + ", " +

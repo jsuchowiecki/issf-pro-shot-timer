@@ -47,7 +47,7 @@ class TrendChartTest {
         rule.onNodeWithText("day 1").assertExists()
         rule.onNodeWithText("\u2013").assertExists()
         rule.onNodeWithContentDescription(
-            rule.activity.getString(R.string.chart_description, "Split", 2, seconds(1_200), seconds(1_000), seconds(1_000)),
+            rule.activity.resources.getQuantityString(R.plurals.chart_description, 2, "Split", 2, seconds(1_200), seconds(1_000), seconds(1_000)),
         ).assertExists()
     }
 
