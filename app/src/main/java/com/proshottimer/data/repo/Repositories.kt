@@ -246,6 +246,8 @@ class TrainingRepository(private val db: AppDatabase) {
                 series = s.seriesKind,
                 repIndex = s.repIndex,
                 sighting = s.sighting,
+                // Not the stored length: earlier versions put the real open time there.
+                windowMs = specForKind(SeriesKind.fromName(s.seriesKind), s.windowDurationMs, s.expectedShots).windowMs,
                 windows = WindowsCodec.unpack(s.windowsPacked),
                 expectedShots = s.expectedShots,
                 finalShots = db.series().shots(s.id, corrected = true).map { it.toExport() },

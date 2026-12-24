@@ -155,8 +155,9 @@ UNLOAD comes after that second. Dry fire speaks only ATTENTION.
 
 **CSV export** (Progress → Save as CSV) writes one line per shot to a file you choose.
 `record` is `final` for what you kept in the review and `raw` for what the microphone
-heard, so filter on it before you average anything. All numbers are whole numbers, and
-the separator is `;` where the decimal separator is a comma, as in Polish.
+heard, so filter on it before you average anything. All numbers are whole numbers.
+`window_ms` is the planned window and `open_ms` how long it was really open, which differs
+after Advance. The separator is `;` where the decimal separator is a comma, as in Polish.
 
 **Manual start.** Every series parks in an `ARMED` state until the shooter taps
 START — you are rarely standing ready the instant a drill is selected. The

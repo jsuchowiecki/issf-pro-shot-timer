@@ -16,6 +16,8 @@ data class ExportSeries(
     val series: String,
     val repIndex: Int,
     val sighting: Boolean,
+    /** The window as planned; [windows] hold how long each was really open. */
+    val windowMs: Long,
     val windows: List<WindowInfo>,
     val expectedShots: Int,
     /** What the shooter confirmed in the review. */
@@ -37,7 +39,7 @@ data class ExportShot(val offsetMs: Long, val source: String, val level: Float?,
 object ShotCsv {
     val COLUMNS = listOf(
         "session_start", "series_saved", "event", "series", "series_no", "sighting", "expected_shots",
-        "record", "shot_no", "exposure", "window_ms", "time_ms", "since_green_ms", "split_ms", "late",
+        "record", "shot_no", "exposure", "window_ms", "open_ms", "time_ms", "since_green_ms", "split_ms", "late",
         "source", "level_dbfs", "confidence_percent",
     )
 
@@ -62,6 +64,7 @@ object ShotCsv {
                             record,
                             "${i + 1}",
                             "${window.exposure + 1}",
+                            "${s.windowMs}",
                             "${window.nominalDurationMs}",
                             "${shot.offsetMs}",
                             "${shot.offsetMs - window.openAtMs}",

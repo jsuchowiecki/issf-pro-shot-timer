@@ -67,7 +67,7 @@ class HistoryExportTest {
     fun polishSpreadsheetsGetSemicolons() = runBlocking {
         saveOneSeries()
         assertTrue(HistoryExport(context, training).save(Uri.fromFile(file), Locale.forLanguageTag("pl")))
-        assertEquals(18, file.readLines().first().split(";").size)
+        assertEquals(19, file.readLines().first().split(";").size)
     }
 
     @Test
