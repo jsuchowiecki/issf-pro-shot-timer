@@ -27,7 +27,13 @@ data class SeriesStatsPoint(
     val exposureReactionsMs: List<Long>,
     /** The session the series was fired in; trends compare one session with the next. */
     val sessionId: Long = 0,
-)
+) {
+    /**
+     * In-window shots out of the expected ones. Surplus shots in one series, saved
+     * echoes or a longer string, must not make up for shots missing in another.
+     */
+    val inWindowOfExpected: Int get() = minOf(inWindowCount, expectedShots)
+}
 
 data class AggregateStats(
     val seriesCount: Int,
@@ -71,7 +77,7 @@ object Statistics {
         val stdDevs = points.mapNotNull { it.splitStdDevMs }
         val reactions = points.mapNotNull { it.firstShotReactionMs?.toDouble() }
         val expected = points.sumOf { it.expectedShots }
-        val inWindow = points.sumOf { it.inWindowCount }
+        val inWindow = points.sumOf { it.inWindowOfExpected }
         val allReactions = points.flatMap { it.exposureReactionsMs }
         return AggregateStats(
             seriesCount = points.size,

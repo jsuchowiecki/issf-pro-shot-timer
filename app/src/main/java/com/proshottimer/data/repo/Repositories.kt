@@ -240,7 +240,7 @@ class TrainingRepository(private val db: AppDatabase) {
         LastDrill(
             param,
             reactionMs = Statistics.aggregate(points).avgReactionMs,
-            shotsInWindow = points.sumOf { it.inWindowCount },
+            shotsInWindow = points.sumOf { it.inWindowOfExpected },
             shotsExpected = points.sumOf { it.expectedShots },
         )
     }
