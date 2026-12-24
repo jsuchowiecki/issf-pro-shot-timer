@@ -35,11 +35,11 @@ object Sensitivity {
 
     /**
      * The threshold never goes above this. Full scale is 1.0 and a shot that clips the
-     * microphone still measures only about 0.3 over a 5 ms frame, so a multiple of a
-     * loud noise floor could otherwise ask for more than any sound can deliver. Above
+     * microphone still measures only 0.15 to 0.3 over its first 5 ms (phone recordings), so a multiple of
+     * a loud noise floor could otherwise miss the blast and time the shot on its echo. Above
      * this level [OnsetDetector.MIN_RISE] alone keeps the noise out.
      */
-    const val MAX_THRESHOLD_RMS = 0.15f
+    const val MAX_THRESHOLD_RMS = 0.12f
 
     /**
      * @param sensitivity 0..1 slider position.
