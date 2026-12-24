@@ -20,7 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Series the shooter ended early with Advance must not break Progress or Home. */
+/** Series the shooter ended early with Advance must not break Progress, Home or the CSV file. */
 @RunWith(AndroidJUnit4::class)
 class AdvancedSeriesTest {
 
@@ -45,6 +45,7 @@ class AdvancedSeriesTest {
 
         // Then: Progress and Home both load it as the 150 s series it was
         assertEquals(150_000, repo.statsPoints().single().windowMs)
+        assertEquals(150_000, repo.exportSeries().single().windowMs)
         assertEquals(5, repo.lastDrill().first()!!.shotsExpected)
     }
 

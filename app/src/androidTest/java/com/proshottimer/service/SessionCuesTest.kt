@@ -73,13 +73,27 @@ class SessionCuesTest {
         player.beginSeries()
     }
 
+    /**
+     * Waits for the last cue of the series. The review is on screen a moment before
+     * UNLOAD is spoken: the player changes the screen first and makes the sound next,
+     * as it does for every cue, so seeing REVIEW does not mean the log is complete.
+     */
+    private suspend fun waitForUnload() {
+        waitFor(RangePhase.REVIEW)
+        var waited = 0
+        while ("UNLOAD" !in log.names() && waited < 2_000) {
+            delay(5); waited += 5
+        }
+        assertEquals("UNLOAD", log.names().last())
+    }
+
     private fun assertNear(expected: Long, actual: Long) =
         assertTrue("Expected about $expected ms, got $actual ms", actual in expected - 60..expected + 60)
 
     @Test
     fun bothTonesGoOutEarlyOnceAndTheWindowKeepsItsLength() = runBlocking {
         play(schedule(exposures = 1)) { 200 }
-        waitFor(RangePhase.REVIEW)
+        waitForUnload()
 
         assertEquals(
             listOf("ATTENTION", "tone OPEN", "open", "tone CLOSE", "close", "UNLOAD"),
@@ -130,7 +144,7 @@ class SessionCuesTest {
     @Test
     fun aDuelSeriesHasOneAttentionAndUnloadComesAfterTheLateShots() = runBlocking {
         play(schedule(exposures = 3, loadPhase = true)) { 0 }
-        waitFor(RangePhase.REVIEW)
+        waitForUnload()
 
         val window = listOf("tone OPEN", "open", "tone CLOSE", "close")
         assertEquals(

@@ -15,7 +15,7 @@ class ShotCsvTest {
     private val rapid = ExportSeries(
         sessionStartedAtEpochMs = 1_790_000_000_000, recordedAtEpochMs = 1_790_000_065_432,
         event = "RFPM", series = "RFPM_4", repIndex = 1, sighting = false,
-        windows = listOf(window(0, 0, 4_000)), expectedShots = 5,
+        windowMs = 4_000, windows = listOf(window(0, 0, 4_000)), expectedShots = 5,
         finalShots = listOf(ExportShot(4_060, "ADDED", null, null), ExportShot(900, "DETECTED", 0.5f, 0.876f)),
         rawShots = listOf(ExportShot(900, "DETECTED", 0.5f, 0.876f)),
     )
@@ -30,9 +30,9 @@ class ShotCsvTest {
         assertEquals(
             listOf(
                 ShotCsv.COLUMNS.joinToString(","),
-                "$head,final,1,1,4000,900,900,,0,DETECTED,-6,88",
-                "$head,final,2,1,4000,4060,4060,3160,1,ADDED,,",
-                "$head,raw,1,1,4000,900,900,,0,DETECTED,-6,88",
+                "$head,final,1,1,4000,4000,900,900,,0,DETECTED,-6,88",
+                "$head,final,2,1,4000,4000,4060,4060,3160,1,ADDED,,",
+                "$head,raw,1,1,4000,4000,900,900,,0,DETECTED,-6,88",
             ),
             write(rapid),
         )
@@ -41,7 +41,7 @@ class ShotCsvTest {
     @Test
     fun `a duel shot is timed from its own green`() {
         val duel = rapid.copy(
-            windows = listOf(window(0, 0, 3_000), window(1, 10_000, 13_000)),
+            windowMs = 3_000, windows = listOf(window(0, 0, 3_000), window(1, 10_000, 13_000)),
             finalShots = listOf(ExportShot(1_500, "DETECTED", null, null), ExportShot(13_150, "DETECTED", null, null)),
             rawShots = emptyList(),
         )
@@ -50,6 +50,13 @@ class ShotCsvTest {
         assertEquals("2", column("exposure"))
         assertEquals("3150", column("since_green_ms"))
         assertEquals("1", column("late"))
+    }
+
+    @Test
+    fun `a series ended early shows the planned window and how long it was open`() {
+        val line = write(rapid.copy(windowMs = 150_000, windows = listOf(window(0, 0, 147_575))))[1].split(",")
+        assertEquals("150000", line[ShotCsv.COLUMNS.indexOf("window_ms")])
+        assertEquals("147575", line[ShotCsv.COLUMNS.indexOf("open_ms")])
     }
 
     @Test
