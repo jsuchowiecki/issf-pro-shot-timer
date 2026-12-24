@@ -237,6 +237,11 @@ Results land in `domain/build/reports/detection-benchmark.txt`. The audio is
 synthetic: it compares detectors on equal terms, it does not predict accuracy on
 a real range.
 
+`RealRecordingsTest` does the same on real 9 mm and .38 shots, recorded outdoors on
+phones and other devices ([Gunshot/Gunfire Audio Dataset](https://zenodo.org/records/7004819),
+Kabealo and Wyatt, CC BY 4.0). It is skipped unless `-Dbenchmark.recordings` points at a
+downloaded copy. It has no .22 LR and no indoor range.
+
 Known limitations, stated in the UI as well:
 
 - Loudness is the only thing that separates your shots from the next lane. A
