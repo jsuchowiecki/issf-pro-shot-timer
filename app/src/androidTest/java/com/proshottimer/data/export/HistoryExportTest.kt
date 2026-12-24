@@ -41,7 +41,7 @@ class HistoryExportTest {
         val session = training.startSession(1_000)
         return training.saveSeries(
             sessionId = session, recordedAtEpochMs = 2_000, event = IssfEvent.RFPM, kind = SeriesKind.RFPM_4,
-            scopeLabel = "RFPM~SERIES~RFPM_4~1", repIndex = 0, repCount = 1,
+            scopeLabel = "RFPM~SERIES~RFPM_4~1", repIndex = 0, repCount = 1, windowDurationMs = 4_000,
             windows = listOf(WindowInfo(0, 0, 0, 10_000, 14_000, 15_000, 5)),
             rawOnsets = listOf(RawOnset(900, 0.5f, 1f), RawOnset(1_050, 0.2f, null)),
             corrected = listOf(CorrectedShot(900, ShotSource.DETECTED, false, 0.5f, 1f)),
