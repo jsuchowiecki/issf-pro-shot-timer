@@ -86,6 +86,17 @@ class StatisticsTest {
     }
 
     @Test
+    fun `surplus shots in one series do not hide misses in another`() {
+        fun point(inWindow: Int) = com.proshottimer.domain.stats.SeriesStatsPoint(
+            recordedAtEpochMs = 0, kind = SeriesKind.STP_150, windowMs = 150_000, expectedShots = 5,
+            shotCount = inWindow, inWindowCount = inWindow, lateCount = 0, avgSplitMs = null,
+            splitStdDevMs = null, firstShotReactionMs = null, exposureReactionsMs = emptyList(),
+        )
+        assertEquals(1.0, Statistics.aggregate(listOf(point(17), point(10))).inWindowRate!!, 1e-9)
+        assertEquals(0.8, Statistics.aggregate(listOf(point(17), point(3))).inWindowRate!!, 1e-9)
+    }
+
+    @Test
     fun `trends have one entry per session, oldest first, and count every duel exposure`() {
         fun point(session: Long, at: Long, reactions: List<Long>) = com.proshottimer.domain.stats.SeriesStatsPoint(
             recordedAtEpochMs = at, kind = SeriesKind.DUEL, windowMs = 3_000, expectedShots = 5,
