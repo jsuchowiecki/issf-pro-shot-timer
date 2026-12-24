@@ -22,7 +22,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
@@ -54,8 +54,8 @@ internal fun TrendChart(
     val known = values.filterNotNull()
     val low = known.min()
     val high = known.max()
-    val description = stringResource(
-        R.string.chart_description, title, known.size, known.first().asSeconds(), known.last().asSeconds(), low.asSeconds(),
+    val description = pluralStringResource(
+        R.plurals.chart_description, known.size, title, known.size, known.first().asSeconds(), known.last().asSeconds(), low.asSeconds(),
     )
     val select by rememberUpdatedState(onSelect)
     val measurer = rememberTextMeasurer()

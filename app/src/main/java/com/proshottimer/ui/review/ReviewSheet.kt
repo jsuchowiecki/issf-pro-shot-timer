@@ -120,7 +120,11 @@ fun ReviewSheet(
         edit(shots)
     }
 
-    val verdict = verdictText(current.feedback.verdict, current.micWasAvailable)
+    val verdict = verdictText(
+        current.feedback.verdict,
+        // Shots added by hand were not detected, so the sentence must not say so.
+        detected = current.micWasAvailable && current.corrected.none { it.source == ShotSource.ADDED },
+    )
 
     val summary = @Composable {
         Summary(current, verdict)
@@ -289,7 +293,7 @@ private fun Figures(pending: PendingSeries) {
 }
 
 @Composable
-fun verdictText(verdict: Verdict, micWasAvailable: Boolean = true): String = when (verdict) {
+fun verdictText(verdict: Verdict, detected: Boolean = true): String = when (verdict) {
     is Verdict.CleanConsistent -> stringResource(R.string.verdict_clean_consistent)
     is Verdict.CleanButUneven -> stringResource(R.string.verdict_clean_uneven, formatSeconds(verdict.splitStdDevMs.roundToLong()))
     is Verdict.LateShot -> stringResource(
@@ -304,18 +308,18 @@ fun verdictText(verdict: Verdict, micWasAvailable: Boolean = true): String = whe
     is Verdict.EarlyShot -> stringResource(R.string.verdict_early, verdict.shotNumber, formatSeconds(verdict.earlyByMs))
     // Without the microphone every shot was entered by hand: "recorded", not "detected".
     is Verdict.Shortfall -> stringResource(
-        if (micWasAvailable) R.string.verdict_shortfall else R.string.verdict_shortfall_manual,
+        if (detected) R.string.verdict_shortfall else R.string.verdict_shortfall_manual,
         verdict.detected,
         verdict.expected,
     )
     is Verdict.Surplus -> stringResource(
-        if (micWasAvailable) R.string.verdict_surplus else R.string.verdict_surplus_manual,
+        if (detected) R.string.verdict_surplus else R.string.verdict_surplus_manual,
         verdict.detected,
         verdict.expected,
     )
     is Verdict.DryFireMultipleOnsets -> stringResource(R.string.verdict_dry_multi, verdict.detected)
     is Verdict.NoShotDetected -> stringResource(
-        if (micWasAvailable) R.string.verdict_no_shot else R.string.verdict_no_shot_manual,
+        if (detected) R.string.verdict_no_shot else R.string.verdict_no_shot_manual,
     )
     is Verdict.DuelMissedExposures -> stringResource(R.string.verdict_duel_missed, verdict.missed, verdict.outOf)
     is Verdict.DuelClean -> stringResource(R.string.verdict_duel_clean, formatSeconds(verdict.reactionSpreadMs))
