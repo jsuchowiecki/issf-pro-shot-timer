@@ -279,4 +279,25 @@
         <item quantity="many">Oś czasu: %1$d strzałów</item>
         <item quantity="other">Oś czasu: %1$d strzału</item>
     </plurals>
+
+    <!-- Spoken commands, early Bluetooth sound, export -->
+    <string name="command_load">Ładuj</string>
+    <string name="command_attention">Uwaga</string>
+    <string name="command_unload">Rozładuj</string>
+    <string name="settings_spoken">Komendy głosowe</string>
+    <string name="settings_spoken_hint">Mówi „Ładuj”, „Uwaga” i „Rozładuj” głosem zapisanym w telefonie. Gdy go brakuje, na „Uwaga” słychać ton.</string>
+    <string name="settings_voice_missing">Ten telefon nie ma polskiego głosu offline.</string>
+    <string name="settings_voice_install">Dodaj głos</string>
+    <string name="settings_voice_listen">Posłuchaj głosu</string>
+    <string name="settings_bt_lead">Wyprzedzenie dźwięku Bluetooth, ms</string>
+    <string name="settings_bt_lead_hint">Słuchawki odtwarzają dźwięk z opóźnieniem. Wysłany wcześniej ton usłyszysz równo z zielonym. Działa tylko przy podłączonym Bluetooth; ekran i czasy się nie zmieniają.</string>
+    <string name="settings_bt_measure">Zmierz opóźnienie</string>
+    <string name="settings_bt_connect">Najpierw podłącz słuchawki Bluetooth.</string>
+    <string name="settings_bt_measuring">Przyłóż słuchawkę do mikrofonu telefonu. Usłyszysz sześć tonów.</string>
+    <string name="settings_bt_measured">Zmierzono i ustawiono %1$d ms.</string>
+    <string name="settings_bt_not_heard">Nie było wyraźnie słychać tonów. Zwiększ głośność, przyłóż słuchawkę bliżej mikrofonu i sprawdź uprawnienie do mikrofonu.</string>
+    <string name="export_csv">Zapisz jako CSV</string>
+    <string name="export_hint">Arkusz ze wszystkimi strzałami: co usłyszał mikrofon i co zostało po Twoich poprawkach.</string>
+    <string name="export_done">Zapisano.</string>
+    <string name="export_failed">Nie udało się zapisać pliku. Wybierz inne miejsce.</string>
 </resources>

@@ -97,6 +97,7 @@ produce a wrong result.
 | 2 | Notification heads-up | mid-window | Timing unaffected (visual field continues; ±50 ms budget holds). |
 | 3 | Screen-lock attempt | mid-window | FLAG_KEEP_SCREEN_ON prevents timeout; manual power press aborts like backgrounding. |
 | 4 | Bluetooth connect/disconnect | mid-series | Warning banner toggles; window boundaries unchanged (verify vs a stopwatch video). |
+| 4b | Bluetooth headphones on or off, early sound set | mid-series | The next tone comes from the device in use. From the phone's speaker it is not early. |
 | 5 | Low battery / Doze | 300 s Precision window | Foreground service + wake lock keep the timer exact; verify final duration. |
 | 6 | Audio focus loss (other app plays) | mid-window | Same as call: abort loudly. |
 | 7 | Background + resume | during rest | Session pauses; resume continues with correct remaining rest. |
@@ -119,3 +120,16 @@ default font scale and at 1.3× font scale.
 | Drag a shot on the timeline past its neighbour | It follows the finger; one Undo takes it back |
 | TalkBack on Home, Review and Progress | Every control has a name; the timeline and charts are read as one sentence; a shot can be moved and deleted without dragging |
 | Launcher icon, normal and themed | The rapid fire target is recognisable at its smallest size |
+
+## 7. Voice, Bluetooth sound and export
+
+| Check | Pass |
+|---|---|
+| Spoken commands on, in English and in Polish, phone in flight mode | "Load", "Attention" and "Unload" are heard in the app's language |
+| A series with spoken commands, no shots fired, phone speaker at full volume | The review shows no shots |
+| A phone without a Polish voice | Settings says so and offers to add one; ATTENTION is a tone |
+| Bluetooth headphones: measure the delay three times | The results agree within 30 ms |
+| With the measured delay, film the screen with an earpiece at the camera | Both tones start within 50 ms of the colour change |
+| A series with a Bluetooth speaker next to the phone, no shots fired | The review shows no shots. If it does, the delay is set too long |
+| Save as CSV, open in the spreadsheet you use | One column per value, one line per shot |
+| Update over an installed version with sessions in it | All sessions are there; rest is 60 s, unless you had changed it |
