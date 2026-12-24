@@ -84,4 +84,21 @@ class StatisticsTest {
         assertNull(agg.avgSplitMs)
         assertTrue(agg.inWindowRate!! < 1.0)
     }
+
+    @Test
+    fun `trends have one entry per session, oldest first, and count every duel exposure`() {
+        fun point(session: Long, at: Long, reactions: List<Long>) = com.proshottimer.domain.stats.SeriesStatsPoint(
+            recordedAtEpochMs = at, kind = SeriesKind.DUEL, windowMs = 3_000, expectedShots = 5,
+            shotCount = reactions.size, inWindowCount = reactions.size, lateCount = 0, avgSplitMs = null,
+            splitStdDevMs = null, firstShotReactionMs = reactions.first(), exposureReactionsMs = reactions,
+            sessionId = session,
+        )
+        val sessions = Statistics.bySession(
+            listOf(point(2, 50, listOf(1_000, 2_000)), point(1, 20, listOf(1_500)), point(1, 10, listOf(1_700))),
+        )
+        assertEquals(listOf(10L, 50L), sessions.map { it.startedAtEpochMs })
+        assertEquals(listOf(1_600.0, 1_500.0), sessions.map { it.stats.avgReactionMs })
+        assertEquals(1_000.0, sessions.last().stats.avgFirstShotReactionMs)
+        assertTrue(Statistics.bySession(emptyList()).isEmpty())
+    }
 }

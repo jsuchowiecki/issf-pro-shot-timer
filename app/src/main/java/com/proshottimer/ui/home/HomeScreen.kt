@@ -1,97 +1,171 @@
 package com.proshottimer.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.proshottimer.R
+import com.proshottimer.data.repo.LastDrill
+import com.proshottimer.data.repo.ScopeParam
 import com.proshottimer.domain.model.IssfEvent
+import com.proshottimer.domain.model.SeriesKind
+import com.proshottimer.domain.model.TrainingScope
 import com.proshottimer.ui.Routes
+import com.proshottimer.ui.appContainer
+import com.proshottimer.ui.common.FitText
+import com.proshottimer.ui.common.IconAction
+import com.proshottimer.ui.common.ListRow
+import com.proshottimer.ui.common.PrimaryButton
+import com.proshottimer.ui.common.SecondaryButton
+import com.proshottimer.ui.common.Target
+import com.proshottimer.ui.common.TargetFace
+import com.proshottimer.ui.common.drillTitle
+import com.proshottimer.ui.common.eventTitle
+import com.proshottimer.ui.common.targetFor
+import com.proshottimer.ui.theme.Ink
+import com.proshottimer.ui.theme.Space
+import kotlinx.coroutines.flow.map
 
-/** One-tap-to-range-ready: event tiles are the whole home screen (spec 4.4). */
+/** One tap repeats the last drill; every event is one tap further. */
 @Composable
 fun HomeScreen(nav: NavHostController) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
-        EventTile(stringResource(R.string.event_rfpm), stringResource(R.string.event_rfpm_sub)) {
-            nav.navigate(Routes.scope(IssfEvent.RFPM.name))
-        }
-        EventTile(stringResource(R.string.event_stp), stringResource(R.string.event_stp_sub)) {
-            nav.navigate(Routes.scope(IssfEvent.STP.name))
-        }
-        EventTile(stringResource(R.string.event_cfp), stringResource(R.string.event_cfp_sub)) {
-            nav.navigate(Routes.scope(IssfEvent.CFP.name))
-        }
-        EventTile(stringResource(R.string.event_sp), stringResource(R.string.event_sp_sub)) {
-            nav.navigate(Routes.scope(IssfEvent.SP.name))
-        }
-        EventTile(stringResource(R.string.event_dry_fire), stringResource(R.string.event_dry_fire_sub)) {
-            nav.navigate(Routes.scope(IssfEvent.DRY_FIRE.name))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { nav.navigate(Routes.PROGRAMS) }, modifier = Modifier.weight(1f).height(56.dp)) {
-                Text(stringResource(R.string.home_programs))
+    val container = appContainer()
+    // Null until the database has answered, so that a returning shooter never sees the first-run offer flash by.
+    val answer by remember { container.training.lastDrill().map { Answer(it) } }.collectAsState(initial = null)
+
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        val sideBySide = maxWidth > maxHeight
+        Column {
+            Row(
+                Modifier.fillMaxWidth().padding(start = Space.l, end = Space.s, top = Space.s),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                IconAction(R.drawable.ic_settings, stringResource(R.string.home_settings)) { nav.navigate(Routes.SETTINGS) }
             }
-            OutlinedButton(onClick = { nav.navigate(Routes.HISTORY) }, modifier = Modifier.weight(1f).height(56.dp)) {
-                Text(stringResource(R.string.home_history))
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { nav.navigate(Routes.STATS) }, modifier = Modifier.weight(1f).height(56.dp)) {
-                Text(stringResource(R.string.home_stats))
-            }
-            OutlinedButton(onClick = { nav.navigate(Routes.SETTINGS) }, modifier = Modifier.weight(1f).height(56.dp)) {
-                Text(stringResource(R.string.home_settings))
+            if (sideBySide) {
+                Row(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Drill(answer, nav, compact = true) }
+                    Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Events(nav) }
+                        Elsewhere(nav)
+                    }
+                }
+            } else {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    Drill(answer, nav, compact = false)
+                    Events(nav)
+                }
+                Elsewhere(nav)
             }
         }
     }
 }
 
 @Composable
-private fun EventTile(title: String, subtitle: String, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(88.dp), // glove-friendly target size
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+private fun Elsewhere(nav: NavHostController) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m),
+        horizontalArrangement = Arrangement.spacedBy(Space.m),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+        SecondaryButton(
+            stringResource(R.string.home_programs), { nav.navigate(Routes.PROGRAMS) }, Modifier.weight(1f), minHeight = 56.dp,
+        )
+        SecondaryButton(
+            stringResource(R.string.home_progress), { nav.navigate(Routes.PROGRESS) }, Modifier.weight(1f), minHeight = 56.dp,
+        )
+    }
+}
+
+/** Offered before anything has been fired. */
+private val FirstDrill = ScopeParam(IssfEvent.RFPM, TrainingScope.IsolatedSeries(SeriesKind.RFPM_8, 5))
+
+private class Answer(val last: LastDrill?)
+
+@Composable
+private fun Drill(answer: Answer?, nav: NavHostController, compact: Boolean) {
+    val height = if (compact) 88.dp else 112.dp
+    val last = answer?.last
+    val param = last?.param ?: FirstDrill
+    val face = targetFor(param)
+    Column(
+        Modifier.drawWithContent { if (answer != null) drawContent() }.padding(start = Space.l, end = Space.l, bottom = Space.l),
+        verticalArrangement = Arrangement.spacedBy(Space.m),
+    ) {
+        Column {
+            Text(
+                stringResource(if (last == null) R.string.home_first_drill else R.string.home_last_drill, eventTitle(param.event)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Ink.Dim,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                FitText(
+                    drillTitle(param),
+                    style = MaterialTheme.typography.displayLarge,
+                    maxHeight = height,
+                    align = Alignment.CenterStart,
+                    modifier = Modifier.weight(1f),
+                )
+                Target(
+                    face, height,
+                    stringResource(if (face == TargetFace.RAPID_FIRE) R.string.target_rapid else R.string.target_precision),
+                )
+            }
+            last?.let { Text(summary(it), style = MaterialTheme.typography.bodyMedium, color = Ink.Dim) }
+        }
+        PrimaryButton(
+            stringResource(R.string.home_repeat),
+            onClick = { nav.navigate(Routes.range(param.encode())) },
+            enabled = answer != null,
+            minHeight = if (compact) 64.dp else 84.dp,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun summary(last: LastDrill): String {
+    val inTime = stringResource(R.string.home_in_time, last.shotsInWindow, last.shotsExpected)
+    val reaction = last.reactionMs ?: return inTime
+    return stringResource(R.string.home_reaction, reaction / 1000) + ", " + inTime
+}
+
+@Composable
+private fun Events(nav: NavHostController) {
+    listOf(
+        IssfEvent.RFPM to R.string.event_rfpm_sub,
+        IssfEvent.STP to R.string.event_stp_sub,
+        IssfEvent.CFP to R.string.event_cfp_sub,
+        IssfEvent.SP to R.string.event_sp_sub,
+        IssfEvent.DRY_FIRE to R.string.event_dry_fire_sub,
+    ).forEach { (event, series) ->
+        ListRow(onClick = { nav.navigate(Routes.scope(event.name)) }) {
+            Text(eventTitle(event), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(stringResource(series), style = MaterialTheme.typography.headlineSmall, color = Ink.Dim)
         }
     }
 }

@@ -15,12 +15,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.proshottimer.App
 import com.proshottimer.AppContainer
-import com.proshottimer.ui.history.HistoryScreen
-import com.proshottimer.ui.history.SessionDetailScreen
-import com.proshottimer.ui.history.StatsScreen
 import com.proshottimer.ui.home.HomeScreen
 import com.proshottimer.ui.programs.ProgramBuilderScreen
 import com.proshottimer.ui.programs.ProgramsScreen
+import com.proshottimer.ui.progress.ProgressScreen
+import com.proshottimer.ui.progress.SessionDetailScreen
 import com.proshottimer.ui.range.RangeScreen
 import com.proshottimer.ui.scope.ScopePickerScreen
 import com.proshottimer.ui.settings.SettingsScreen
@@ -33,9 +32,8 @@ object Routes {
     const val RANGE = "range/{scopeCode}"
     const val PROGRAMS = "programs"
     const val PROGRAM_BUILDER = "programBuilder"
-    const val HISTORY = "history"
+    const val PROGRESS = "progress"
     const val SESSION_DETAIL = "session/{sessionId}"
-    const val STATS = "stats"
     const val SETTINGS = "settings"
 
     fun scope(event: String) = "scope/$event"
@@ -87,11 +85,10 @@ private fun AppNav(nav: NavHostController = rememberNavController()) {
         }
         composable(Routes.PROGRAMS) { ProgramsScreen(nav) }
         composable(Routes.PROGRAM_BUILDER) { ProgramBuilderScreen(nav) }
-        composable(Routes.HISTORY) { HistoryScreen(nav) }
+        composable(Routes.PROGRESS) { ProgressScreen(nav) }
         composable(Routes.SESSION_DETAIL) { entry ->
             SessionDetailScreen(nav, entry.arguments?.getString("sessionId")?.toLongOrNull() ?: 0L)
         }
-        composable(Routes.STATS) { StatsScreen() }
-        composable(Routes.SETTINGS) { SettingsScreen() }
+        composable(Routes.SETTINGS) { SettingsScreen(nav) }
     }
 }

@@ -108,3 +108,14 @@ Switch language to Polish (Settings → Język) and walk: scope picker for every
 event, range mode (all phases - use a 3 s dry-fire rep), the review screen
 with a count mismatch, Settings. No truncated or clipped strings at the
 default font scale and at 1.3× font scale.
+
+## 6. Look and reach
+
+| Check | Pass |
+|---|---|
+| Phone on the bench, hearing protection on, eyes on the target | The change from red to green is noticed without looking at the phone, in a dim hall and in sunlight |
+| Same, with tinted shooting glasses and with the colour-blind palette | As above |
+| Review with the phone in one hand | Delete a shot, move one, answer an uncertain sound, undo and save with the thumb |
+| Drag a shot on the timeline past its neighbour | It follows the finger; one Undo takes it back |
+| TalkBack on Home, Review and Progress | Every control has a name; the timeline and charts are read as one sentence; a shot can be moved and deleted without dragging |
+| Launcher icon, normal and themed | The rapid fire target is recognisable at its smallest size |

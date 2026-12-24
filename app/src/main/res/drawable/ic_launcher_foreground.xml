@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The ISSF 25 m rapid fire target (rule 6.3.4.4), black 60 dp across, on its card. The rings
+     are heavier than to scale and the inner ten is left out, to stay clear at 48 dp. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Stopwatch on the EST green field -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M48,26h12v6H48V26zM54,36c-11.05,0 -20,8.95 -20,20s8.95,20 20,20 20,-8.95 20,-20 -8.95,-20 -20,-20zM54,71c-8.28,0 -15,-6.72 -15,-15s6.72,-15 15,-15 15,6.72 15,15 -6.72,15 -15,15zM51,44h6v14h-6V44z" />
+    <path android:fillColor="#FF101211" android:pathData="M24,54a30,30 0 1,0 60,0a30,30 0 1,0 -60,0" />
+    <path android:strokeColor="#FFF6F5EF" android:strokeWidth="0.8" android:pathData="M28.8,54a25.2,25.2 0 1,0 50.4,0a25.2,25.2 0 1,0 -50.4,0" />
+    <path android:strokeColor="#FFF6F5EF" android:strokeWidth="0.8" android:pathData="M33.6,54a20.4,20.4 0 1,0 40.8,0a20.4,20.4 0 1,0 -40.8,0" />
+    <path android:strokeColor="#FFF6F5EF" android:strokeWidth="0.8" android:pathData="M38.4,54a15.6,15.6 0 1,0 31.2,0a15.6,15.6 0 1,0 -31.2,0" />
+    <path android:strokeColor="#FFF6F5EF" android:strokeWidth="0.8" android:pathData="M43.2,54a10.8,10.8 0 1,0 21.6,0a10.8,10.8 0 1,0 -21.6,0" />
+    <path android:strokeColor="#FFF6F5EF" android:strokeWidth="0.8" android:pathData="M48,54a6,6 0 1,0 12,0a6,6 0 1,0 -12,0" />
+    <path android:strokeColor="#FFF6F5EF" android:strokeWidth="1.4" android:pathData="M24,54h15M69,54h15" />
 </vector>
