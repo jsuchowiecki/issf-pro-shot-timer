@@ -67,10 +67,18 @@ data class ScopeParam(
     }
 }
 
-/** Rebuilds the SeriesSpec a stored series was fired under. */
+/**
+ * Rebuilds the SeriesSpec a stored series was fired under. Where the kind fixes the
+ * window, [windowMs] is not looked at: earlier versions stored the time a window was
+ * really open, which is shorter when the shooter ended it with Advance.
+ */
 fun specForKind(kind: SeriesKind, windowMs: Long, expectedShots: Int): SeriesSpec = when (kind) {
-    SeriesKind.RFPM_8, SeriesKind.RFPM_6, SeriesKind.RFPM_4 -> SeriesSpec.rfpm(windowMs)
-    SeriesKind.STP_150, SeriesKind.STP_20, SeriesKind.STP_10 -> SeriesSpec.stp(windowMs)
+    SeriesKind.RFPM_8 -> SeriesSpec.rfpm(IssfRules.RFPM_WINDOW_8_MS)
+    SeriesKind.RFPM_6 -> SeriesSpec.rfpm(IssfRules.RFPM_WINDOW_6_MS)
+    SeriesKind.RFPM_4 -> SeriesSpec.rfpm(IssfRules.RFPM_WINDOW_4_MS)
+    SeriesKind.STP_150 -> SeriesSpec.stp(IssfRules.STP_WINDOW_150_MS)
+    SeriesKind.STP_20 -> SeriesSpec.stp(IssfRules.STP_WINDOW_20_MS)
+    SeriesKind.STP_10 -> SeriesSpec.stp(IssfRules.STP_WINDOW_10_MS)
     // The stored length, not today's rule: a 2023-era 300 s series replays as 300 s.
     SeriesKind.PRECISION -> SeriesSpec.precision(windowMs)
     SeriesKind.DUEL -> SeriesSpec.duel()
@@ -141,6 +149,8 @@ class TrainingRepository(private val db: AppDatabase) {
         scopeLabel: String,
         repIndex: Int,
         repCount: Int,
+        /** The window as planned; how long it was really open is in [windows] and [actualElapsedMs]. */
+        windowDurationMs: Long,
         windows: List<WindowInfo>,
         rawOnsets: List<RawOnset>,
         corrected: List<CorrectedShot>,
@@ -160,7 +170,7 @@ class TrainingRepository(private val db: AppDatabase) {
                 scopeLabel = scopeLabel,
                 repIndex = repIndex,
                 repCount = repCount,
-                windowDurationMs = windows.first().nominalDurationMs,
+                windowDurationMs = windowDurationMs,
                 windowsPacked = WindowsCodec.pack(windows, zero),
                 actualElapsedMs = actualElapsedMs,
                 expectedShots = windows.sumOf { it.expectedShots },
@@ -220,7 +230,7 @@ class TrainingRepository(private val db: AppDatabase) {
         val windows = WindowsCodec.unpack(s.windowsPacked)
         val shots = db.series().shots(s.id, corrected = true).map { it.offsetMs }
         val analysis = SeriesAnalyzer.analyze(spec, windows, shots)
-        return Statistics.point(s.recordedAtEpochMs, kind, s.windowDurationMs, analysis, s.sessionId)
+        return Statistics.point(s.recordedAtEpochMs, kind, spec.windowMs, analysis, s.sessionId)
     }
 
     /** The whole history, oldest first, for the CSV file. Reads only. */

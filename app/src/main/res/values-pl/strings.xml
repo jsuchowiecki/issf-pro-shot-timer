@@ -266,7 +266,12 @@
     <string name="progress_hint">Jeden punkt to jedna sesja, im niżej, tym lepiej. Dotknij wykresu, aby odczytać sesję.</string>
     <string name="progress_one_session">Potrzebna jeszcze jedna sesja, aby zobaczyć trend.</string>
     <string name="stats_series">Wykonane serie</string>
-    <string name="chart_description">%1$s, sesje: %2$d. Pierwsza %3$s s, ostatnia %4$s s, najlepsza %5$s s.</string>
+    <plurals name="chart_description">
+        <item quantity="one">%1$s, %2$d sesja: %3$s s.</item>
+        <item quantity="few">%1$s, sesje: %2$d. Pierwsza %3$s s, ostatnia %4$s s, najlepsza %5$s s.</item>
+        <item quantity="many">%1$s, sesje: %2$d. Pierwsza %3$s s, ostatnia %4$s s, najlepsza %5$s s.</item>
+        <item quantity="other">%1$s, sesje: %2$d. Pierwsza %3$s s, ostatnia %4$s s, najlepsza %5$s s.</item>
+    </plurals>
 
     <!-- Kreator programu -->
     <string name="builder_untitled">Mój program</string>

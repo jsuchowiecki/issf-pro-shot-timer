@@ -260,6 +260,7 @@ class TrainingSessionManager(
             scopeLabel = seriesScopeLabels.getOrElse(pending.seriesIndex) { "" },
             repIndex = pending.seriesIndex,
             repCount = player?.schedule?.series?.size ?: 1,
+            windowDurationMs = pending.spec.windowMs,
             windows = pending.windows,
             rawOnsets = pending.rawOnsets,
             corrected = pending.corrected,
