@@ -191,6 +191,10 @@ interface SeriesDao {
     @Query("SELECT * FROM series_results ORDER BY recordedAtEpochMs") suspend fun all(): List<SeriesResultEntity>
     @Query("SELECT * FROM series_results WHERE sighting = 0 ORDER BY recordedAtEpochMs")
     suspend fun allMatchSeries(): List<SeriesResultEntity>
+    @Query("SELECT * FROM series_results WHERE sighting = 0 ORDER BY id DESC LIMIT 1")
+    fun latest(): Flow<SeriesResultEntity?>
+    @Query("SELECT * FROM series_results WHERE sessionId = :sessionId AND scopeLabel = :scopeLabel AND sighting = 0")
+    suspend fun ofDrill(sessionId: Long, scopeLabel: String): List<SeriesResultEntity>
     @Query("SELECT * FROM shots WHERE seriesId = :seriesId AND corrected = :corrected ORDER BY offsetMs")
     suspend fun shots(seriesId: Long, corrected: Boolean): List<ShotEntity>
     @Query("DELETE FROM shots WHERE seriesId = :seriesId AND corrected = 1") suspend fun deleteCorrected(seriesId: Long)

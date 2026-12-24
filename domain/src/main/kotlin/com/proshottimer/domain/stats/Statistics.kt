@@ -25,6 +25,8 @@ data class SeriesStatsPoint(
     val firstShotReactionMs: Long?,
     /** Duel: one reaction per exposure; dry-fire: the single release time. */
     val exposureReactionsMs: List<Long>,
+    /** The session the series was fired in; trends compare one session with the next. */
+    val sessionId: Long = 0,
 )
 
 data class AggregateStats(
@@ -33,6 +35,8 @@ data class AggregateStats(
     /** Mean of per-series split standard deviations: the split-consistency trend. */
     val avgSplitStdDevMs: Double?,
     val avgFirstShotReactionMs: Double?,
+    /** Mean over every exposure: in a duel each of the five counts, not only the first. */
+    val avgReactionMs: Double?,
     /** Share of expected shots that landed in-window. */
     val inWindowRate: Double?,
     /** Spread of single-shot reactions across reps: dry-fire consistency metric. */
@@ -46,6 +50,7 @@ object Statistics {
         kind: SeriesKind,
         windowMs: Long,
         analysis: SeriesAnalysis,
+        sessionId: Long = 0,
     ): SeriesStatsPoint = SeriesStatsPoint(
         recordedAtEpochMs = recordedAtEpochMs,
         kind = kind,
@@ -58,6 +63,7 @@ object Statistics {
         splitStdDevMs = analysis.splitStdDevMs,
         firstShotReactionMs = analysis.firstShotReactionMs,
         exposureReactionsMs = analysis.perExposure.mapNotNull { it.reactionMs },
+        sessionId = sessionId,
     )
 
     fun aggregate(points: List<SeriesStatsPoint>): AggregateStats {
@@ -72,6 +78,7 @@ object Statistics {
             avgSplitMs = splits.ifEmpty { null }?.average(),
             avgSplitStdDevMs = stdDevs.ifEmpty { null }?.average(),
             avgFirstShotReactionMs = reactions.ifEmpty { null }?.average(),
+            avgReactionMs = allReactions.ifEmpty { null }?.average(),
             inWindowRate = if (expected > 0) inWindow.toDouble() / expected else null,
             reactionStdDevMs = if (allReactions.size >= 2) SeriesAnalyzer.stdDev(allReactions) else null,
         )
@@ -80,4 +87,13 @@ object Statistics {
     /** Breakdown by series type - the RFPM 4 s vs 6 s vs 8 s style views. */
     fun byKind(points: List<SeriesStatsPoint>): Map<SeriesKind, AggregateStats> =
         points.groupBy { it.kind }.mapValues { (_, p) -> aggregate(p) }
+
+    /** One entry per session, oldest first: what a progress chart plots for one series type. */
+    fun bySession(points: List<SeriesStatsPoint>): List<SessionStats> =
+        points.groupBy { it.sessionId }
+            .map { (_, p) -> SessionStats(p.minOf { it.recordedAtEpochMs }, aggregate(p)) }
+            .sortedBy { it.startedAtEpochMs }
 }
+
+/** The series of one type fired in one session. */
+data class SessionStats(val startedAtEpochMs: Long, val stats: AggregateStats)

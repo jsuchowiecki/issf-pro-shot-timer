@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One-colour version for themed icons (Android 13+): the target drawn as rings. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:pathData="M25,54a29,29 0 1,0 58,0a29,29 0 1,0 -58,0" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:pathData="M34,54a20,20 0 1,0 40,0a20,20 0 1,0 -40,0" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:pathData="M43,54a11,11 0 1,0 22,0a11,11 0 1,0 -22,0" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:pathData="M25,54h14M69,54h14" />
+</vector>
