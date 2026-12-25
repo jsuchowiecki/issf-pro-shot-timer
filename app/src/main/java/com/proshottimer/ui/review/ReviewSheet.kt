@@ -34,6 +34,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -70,16 +72,26 @@ fun ReviewSheet(
     // Undo history of corrected-shot sets. Deleting a real shot by accident is
     // easy with gloves on, and recompute() is pure, so a stack of snapshots is
     // all that is needed to make every edit reversible.
-    val undoStack = remember(pending.seriesIndex) { mutableStateListOf<List<CorrectedShot>>() }
+    val undoStack = remember(pending.seriesIndex) {
+        mutableStateListOf<Pair<List<CorrectedShot>, List<CorrectedShot>>>()
+    }
 
     fun pushUndo() {
-        undoStack.add(current.corrected)
+        undoStack.add(current.corrected to current.uncertain)
         if (undoStack.size > MAX_UNDO) undoStack.removeAt(0)
     }
 
     fun edit(shots: List<CorrectedShot>) {
         current = manager.recompute(current, shots)
         if (selectedShot >= shots.size) selectedShot = shots.size - 1
+    }
+
+    /** Answers the question about uncertain sounds: the shooter's own shots, or somebody else's. */
+    fun settle(sounds: List<CorrectedShot>, mine: Boolean) {
+        pushUndo()
+        selectedShot = -1
+        current = current.copy(uncertain = current.uncertain - sounds.toSet())
+        if (mine) edit(current.corrected + sounds)
     }
 
     val analysis = current.feedback.analysis
@@ -125,7 +137,21 @@ fun ReviewSheet(
                     }
                 }
 
+                if (pending.audioLostMs > 0) {
+                    Surface(color = Color(0x33FFC400)) {
+                        Text(
+                            stringResource(R.string.review_audio_lost, formatSeconds(pending.audioLostMs)),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(12.dp).fillMaxWidth(),
+                        )
+                    }
+                }
+
                 Text(verdictText, style = MaterialTheme.typography.titleLarge)
+
+                if (current.uncertain.isNotEmpty()) {
+                    UncertainSounds(current.uncertain, onSettle = ::settle)
+                }
 
                 FeedbackMetrics(current)
 
@@ -148,7 +174,7 @@ fun ReviewSheet(
                     onNudge = { index, newOffset ->
                         edit(
                             current.corrected.mapIndexed { i, s ->
-                                if (i == index) CorrectedShot(newOffset, ShotSource.ADJUSTED, s.isLate) else s
+                                if (i == index) s.copy(offsetMs = newOffset, source = ShotSource.ADJUSTED) else s
                             },
                         )
                     },
@@ -179,7 +205,11 @@ fun ReviewSheet(
                     ) { Text(stringResource(R.string.review_delete_shot)) }
 
                     OutlinedButton(
-                        onClick = { edit(undoStack.removeAt(undoStack.lastIndex)) },
+                        onClick = {
+                            val (shots, uncertain) = undoStack.removeAt(undoStack.lastIndex)
+                            current = current.copy(uncertain = uncertain)
+                            edit(shots)
+                        },
                         enabled = undoStack.isNotEmpty(),
                     ) { Text(stringResource(R.string.review_undo)) }
                 }
@@ -212,6 +242,41 @@ fun ReviewSheet(
     }
 }
 
+/** The sounds the app would not decide on by itself, each with the two possible answers. */
+@Composable
+private fun UncertainSounds(sounds: List<CorrectedShot>, onSettle: (List<CorrectedShot>, Boolean) -> Unit) {
+    Surface(color = Color(0x33FFC400)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.review_uncertain), style = MaterialTheme.typography.titleMedium)
+            for (sound in sounds) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "? ${formatSeconds(sound.offsetMs)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedButton(onClick = { onSettle(listOf(sound), true) }) {
+                        Text(stringResource(R.string.review_uncertain_mine))
+                    }
+                    OutlinedButton(onClick = { onSettle(listOf(sound), false) }) {
+                        Text(stringResource(R.string.review_uncertain_remove))
+                    }
+                }
+            }
+            if (sounds.size > 1) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onSettle(sounds, true) }, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.review_uncertain_all_mine))
+                    }
+                    OutlinedButton(onClick = { onSettle(sounds, false) }, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.review_uncertain_remove_all))
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Mode-aware metric rows (spec 11), all from the corrected analysis. */
 @Composable
 private fun FeedbackMetrics(pending: PendingSeries) {
@@ -229,8 +294,7 @@ private fun FeedbackMetrics(pending: PendingSeries) {
             MetricRow(
                 stringResource(R.string.metric_ot),
                 otShots.joinToString("  ") { (i, shot) ->
-                    val over = shot.offsetFromOpenMs - pending.spec.exposures[shot.exposure].openMs
-                    "#${i + 1} +${formatSeconds(over)}" + if (shot.withinEstTolerance) " ($estOk)" else ""
+                    "#${i + 1} +${formatSeconds(shot.lateByMs)}" + if (shot.withinEstTolerance) " ($estOk)" else ""
                 },
             )
         }
@@ -372,6 +436,16 @@ private fun ShotTimeline(
                     color = palette.open.copy(alpha = 0.65f),
                     topLeft = Offset(x0, trackTop),
                     size = Size(x1 - x0, trackHeight),
+                )
+            }
+            // Sounds still in question: hollow, so they do not read as shots.
+            pending.uncertain.forEach { sound ->
+                drawRoundRect(
+                    color = Color(0xFFFFC400),
+                    topLeft = Offset(msToX(sound.offsetMs, size.width) - 5f, size.height * 0.15f),
+                    size = Size(10f, size.height * 0.7f),
+                    cornerRadius = CornerRadius(4f),
+                    style = Stroke(width = 3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f))),
                 )
             }
             // Shots. Early and OT (late) are both misses under ISSF rules - both red.

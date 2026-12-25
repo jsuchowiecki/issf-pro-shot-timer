@@ -23,6 +23,11 @@ data class AnalyzedShot(
      * target would still have recorded it. Still OT on this timer.
      */
     val withinEstTolerance: Boolean = false,
+    /**
+     * How far past the close a late shot landed, 0 otherwise. Measured from the
+     * close that really happened: the shooter can end a window early.
+     */
+    val lateByMs: Long = 0,
 ) {
     val inWindow: Boolean get() = !isLate && !isEarly
 }
@@ -87,6 +92,7 @@ object SeriesAnalyzer {
                 isLate = late,
                 isEarly = t < w.openAtMs,
                 withinEstTolerance = late && t <= w.closeAtMs + tolerance,
+                lateByMs = if (late) t - w.closeAtMs else 0,
             )
         }
 

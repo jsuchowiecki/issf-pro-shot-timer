@@ -95,7 +95,7 @@ object FeedbackComputer {
             return when {
                 a.shotCount == 0 -> Verdict.NoShotDetected
                 a.shotCount > 1 -> Verdict.DryFireMultipleOnsets(a.shotCount)
-                a.shots[0].isLate -> Verdict.LateShot(1, lateBy(spec, a.shots[0]), a.shots[0].withinEstTolerance)
+                a.shots[0].isLate -> Verdict.LateShot(1, a.shots[0].lateByMs, a.shots[0].withinEstTolerance)
                 else -> Verdict.CleanConsistent(0.0)
             }
         }
@@ -106,7 +106,7 @@ object FeedbackComputer {
 
         val firstLate = a.shots.withIndex().firstOrNull { it.value.isLate }
         if (firstLate != null) {
-            return Verdict.LateShot(firstLate.index + 1, lateBy(spec, firstLate.value), firstLate.value.withinEstTolerance)
+            return Verdict.LateShot(firstLate.index + 1, firstLate.value.lateByMs, firstLate.value.withinEstTolerance)
         }
         val firstEarly = a.shots.withIndex().firstOrNull { it.value.isEarly }
         if (firstEarly != null) {
@@ -128,8 +128,4 @@ object FeedbackComputer {
             else -> Verdict.CleanButUneven(sd)
         }
     }
-
-    /** How far past its exposure's close a late shot landed. */
-    private fun lateBy(spec: SeriesSpec, shot: AnalyzedShot): Long =
-        shot.offsetFromOpenMs - spec.exposures[shot.exposure].openMs
 }
