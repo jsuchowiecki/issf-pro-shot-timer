@@ -3,6 +3,7 @@ package com.proshottimer.ui.settings
 import android.app.NotificationManager
 import android.content.Intent
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,11 +46,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.core.os.LocaleListCompat
 import androidx.navigation.NavHostController
 import com.proshottimer.R
+import com.proshottimer.audio.BluetoothRoute
+import com.proshottimer.audio.RangeVoice
 import com.proshottimer.data.db.SettingsEntity
 import com.proshottimer.domain.detection.CaliberPreset
 import com.proshottimer.domain.detection.ShotCalibration
+import com.proshottimer.domain.detection.SoundDelay
 import com.proshottimer.domain.model.IssfRuleset
 import com.proshottimer.service.GuidedCalibration
+import com.proshottimer.service.RangeCommand
+import com.proshottimer.service.SoundDelayCheck
 import com.proshottimer.ui.appContainer
 import com.proshottimer.ui.common.Choice
 import com.proshottimer.ui.common.ScreenTitle
@@ -226,6 +233,14 @@ fun SettingsScreen(nav: NavHostController) {
             update { it.copy(maxVolumeOverride = v) }
         }
         Text(stringResource(R.string.settings_cues_hint), style = MaterialTheme.typography.bodySmall, color = Ink.Dim)
+        ToggleRow(stringResource(R.string.settings_spoken), settings.spokenCommands) { v ->
+            update { it.copy(spokenCommands = v) }
+        }
+        Text(stringResource(R.string.settings_spoken_hint), style = MaterialTheme.typography.bodySmall, color = Ink.Dim)
+        if (settings.spokenCommands) VoiceCheck(settings.language)
+        BluetoothLead(settings.bluetoothLeadMs, enabled = !calibrating, onBusy = { calibrating = it }) { lead ->
+            update { it.copy(bluetoothLeadMs = lead(it.bluetoothLeadMs)) }
+        }
 
         HorizontalDivider(color = Ink.Line)
 
@@ -340,6 +355,87 @@ private fun caliberLabel(preset: CaliberPreset): String = stringResource(
         CaliberPreset.DRY_FIRE -> R.string.caliber_dry
     },
 )
+
+/** Whether the phone can speak the app's language, with a way to hear it or to add the voice. */
+@Composable
+private fun VoiceCheck(language: String) {
+    val context = LocalContext.current
+    val voice = remember(language) { RangeVoice(context, language) }
+    DisposableEffect(voice) { onDispose { voice.close() } }
+    val status by voice.status.collectAsState()
+    if (status == RangeVoice.Status.MISSING) {
+        Text(
+            stringResource(R.string.settings_voice_missing),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        SecondaryButton(
+            stringResource(R.string.settings_voice_install),
+            onClick = {
+                // Not every speech engine has this page; the system's own one then lists the engines.
+                listOf(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA, "com.android.settings.TTS_SETTINGS").any { action ->
+                    runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    } else {
+        SecondaryButton(
+            stringResource(R.string.settings_voice_listen),
+            onClick = { voice.say(RangeCommand.ATTENTION) },
+            enabled = status == RangeVoice.Status.READY,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun BluetoothLead(leadMs: Long, enabled: Boolean, onBusy: (Boolean) -> Unit, onChange: ((Long) -> Long) -> Unit) {
+    val container = appContainer()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val route = remember { BluetoothRoute(context) }
+    DisposableEffect(route) {
+        route.watch()
+        onDispose { route.unwatch() }
+    }
+    val connected by route.active.collectAsState()
+    var message by remember { mutableStateOf<String?>(null) }
+
+    Stepper(
+        stringResource(R.string.settings_bt_lead), "$leadMs",
+        onLess = { onChange { (it - 10).coerceAtLeast(0) } },
+        onMore = { onChange { (it + 10).coerceAtMost(SoundDelay.MAX_MS) } },
+    )
+    Text(stringResource(R.string.settings_bt_lead_hint), style = MaterialTheme.typography.bodySmall, color = Ink.Dim)
+    SecondaryButton(
+        stringResource(R.string.settings_bt_measure),
+        onClick = {
+            if (!connected) {
+                message = context.getString(R.string.settings_bt_connect)
+            } else {
+                scope.launch {
+                    onBusy(true)
+                    message = context.getString(R.string.settings_bt_measuring)
+                    val delayMs = SoundDelayCheck(container.audioEngine).measure()
+                    if (delayMs != null) onChange { delayMs }
+                    message = delayMs?.let { context.getString(R.string.settings_bt_measured, it.toInt()) }
+                        ?: context.getString(R.string.settings_bt_not_heard)
+                    onBusy(false)
+                }
+            }
+        },
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    message?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
 
 @Composable
 private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {

@@ -11,6 +11,8 @@ import com.proshottimer.data.db.ShotEntity
 import com.proshottimer.domain.analysis.SeriesAnalyzer
 import com.proshottimer.domain.detection.DetectorConfig
 import com.proshottimer.domain.engine.WindowInfo
+import com.proshottimer.domain.export.ExportSeries
+import com.proshottimer.domain.export.ExportShot
 import com.proshottimer.domain.model.IssfEvent
 import com.proshottimer.domain.model.IssfRules
 import com.proshottimer.domain.model.IssfRuleset
@@ -230,6 +232,31 @@ class TrainingRepository(private val db: AppDatabase) {
         val analysis = SeriesAnalyzer.analyze(spec, windows, shots)
         return Statistics.point(s.recordedAtEpochMs, kind, spec.windowMs, analysis, s.sessionId)
     }
+
+    /** The whole history, oldest first, for the CSV file. Reads only. */
+    suspend fun exportSeries(): List<ExportSeries> {
+        val sessionStart = mutableMapOf<Long, Long>()
+        return db.series().all().map { s ->
+            ExportSeries(
+                sessionStartedAtEpochMs = sessionStart.getOrPut(s.sessionId) {
+                    db.sessions().byId(s.sessionId)?.startedAtEpochMs ?: s.recordedAtEpochMs
+                },
+                recordedAtEpochMs = s.recordedAtEpochMs,
+                event = s.event,
+                series = s.seriesKind,
+                repIndex = s.repIndex,
+                sighting = s.sighting,
+                // Not the stored length: earlier versions put the real open time there.
+                windowMs = specForKind(SeriesKind.fromName(s.seriesKind), s.windowDurationMs, s.expectedShots).windowMs,
+                windows = WindowsCodec.unpack(s.windowsPacked),
+                expectedShots = s.expectedShots,
+                finalShots = db.series().shots(s.id, corrected = true).map { it.toExport() },
+                rawShots = db.series().shots(s.id, corrected = false).map { it.toExport() },
+            )
+        }
+    }
+
+    private fun ShotEntity.toExport() = ExportShot(offsetMs, source, level, confidence)
 
     /** What was fired last and how it went, or null before the first saved series. */
     fun lastDrill(): Flow<LastDrill?> = db.series().latest().map { latest ->

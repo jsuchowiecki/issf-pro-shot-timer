@@ -12,7 +12,8 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import com.proshottimer.audio.AudioEngine
 import com.proshottimer.audio.CueTones
-import com.proshottimer.audio.isBluetoothAudioActive
+import com.proshottimer.audio.BluetoothRoute
+import com.proshottimer.audio.RangeVoice
 import com.proshottimer.data.db.SettingsEntity
 import com.proshottimer.data.repo.CorrectedShot
 import com.proshottimer.data.repo.RawOnset
@@ -73,6 +74,9 @@ class TrainingSessionManager(
     private var detection: ShotDetectionController? = null
     private var detectorConfig: DetectorConfig? = null
     private var micWatch: Job? = null
+    private var voice: RangeVoice? = null
+    private var routeWatch: Job? = null
+    private val bluetooth = BluetoothRoute(context)
 
     private val _pendingReview = MutableStateFlow<PendingSeries?>(null)
     val pendingReview: StateFlow<PendingSeries?> = _pendingReview.asStateFlow()
@@ -144,13 +148,20 @@ class TrainingSessionManager(
         )
 
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        _bluetoothWarning.value = settings.audioCues && audioManager.isBluetoothAudioActive()
+        bluetooth.watch()
+        val leadMs = settings.bluetoothLeadMs
+        routeWatch = scope.launch {
+            bluetooth.active.collect { _bluetoothWarning.value = it && settings.audioCues && leadMs == 0L }
+        }
         requestAudioFocus(audioManager)
         applyMaxVolume(audioManager)
 
         audioEngine.openOutput()
-        val cueSink = AudioHapticCueSink(context, audioEngine, settings)
-        val p = SessionPlayer(schedule, scope, cueSink)
+        // Dry fire has nothing to load or unload.
+        voice = if (settings.spokenCommands) RangeVoice(context, settings.language) else null
+        val cueSink = AudioHapticCueSink(context, audioEngine, settings, voice, dryFire)
+        // The phone's own speaker is never early: a tone before the close would pass for a shot in time.
+        val p = SessionPlayer(schedule, scope, cueSink, audioLeadMs = { if (bluetooth.active.value) leadMs else 0 })
         player = p
 
         val det = ShotDetectionController(audioEngine, scope)
@@ -300,6 +311,11 @@ class TrainingSessionManager(
         player?.stop()
         micWatch?.cancel()
         micWatch = null
+        routeWatch?.cancel()
+        routeWatch = null
+        bluetooth.unwatch()
+        voice?.close()
+        voice = null
         detection?.stop()
         audioEngine.closeOutput()
         abandonAudioFocus()
@@ -326,7 +342,7 @@ class TrainingSessionManager(
     private var savedVolume: Int? = null
 
     private fun applyMaxVolume(audioManager: AudioManager) {
-        if (!settings.audioCues || !settings.maxVolumeOverride) return
+        if (!(settings.audioCues || settings.spokenCommands) || !settings.maxVolumeOverride) return
         savedVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         audioManager.setStreamVolume(
             AudioManager.STREAM_MUSIC,
@@ -397,11 +413,13 @@ class TrainingSessionManager(
     }
 }
 
-/** Secondary cue channels: tones + vibration, gated by settings toggles. */
+/** Secondary cue channels: tones, vibration and spoken commands, gated by settings toggles. */
 class AudioHapticCueSink(
     context: Context,
     private val engine: AudioEngine,
     private val settings: SettingsEntity,
+    private val voice: RangeVoice?,
+    private val dryFire: Boolean,
 ) : CueSink {
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
         (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
@@ -410,13 +428,21 @@ class AudioHapticCueSink(
         context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
+    override fun onTone(tone: WindowTone) {
+        if (!settings.audioCues) return
+        when (tone) {
+            WindowTone.OPEN -> engine.playTone(CueTones.OPEN_FREQ_HZ, CueTones.OPEN_MS, CueTones.AMPLITUDE)
+            WindowTone.CLOSE -> engine.playTone(CueTones.CLOSE_FREQ_HZ, CueTones.CLOSE_MS, CueTones.AMPLITUDE)
+        }
+    }
+
     override fun onWindowOpen() {
-        if (settings.audioCues) engine.playTone(CueTones.OPEN_FREQ_HZ, CueTones.OPEN_MS, CueTones.AMPLITUDE)
         if (settings.hapticCues) buzz(120)
+        // A phone slow to speak must not talk into the window: the microphone is listening for shots.
+        voice?.hush()
     }
 
     override fun onWindowClose() {
-        if (settings.audioCues) engine.playTone(CueTones.CLOSE_FREQ_HZ, CueTones.CLOSE_MS, CueTones.AMPLITUDE)
         // Short buzz for the same reason as the short close tone: the vibration
         // motor is mic-audible and blanks OT detection while it runs.
         if (settings.hapticCues) buzz(120)
@@ -424,6 +450,12 @@ class AudioHapticCueSink(
 
     override fun onPrep() {
         if (settings.audioCues) engine.playTone(CueTones.PREP_FREQ_HZ, CueTones.PREP_MS, CueTones.AMPLITUDE * 0.6f)
+    }
+
+    override fun onCommand(command: RangeCommand) {
+        if (dryFire && command != RangeCommand.ATTENTION) return
+        val spoken = voice?.say(command) ?: false
+        if (!spoken && command == RangeCommand.ATTENTION) onPrep()
     }
 
     private fun buzz(ms: Long) {

@@ -34,6 +34,8 @@ class RepeatAbortedSeriesTest {
         override fun onWindowOpen() { opensAtNanos += SystemClock.elapsedRealtimeNanos() }
         override fun onWindowClose() { closesAtNanos += SystemClock.elapsedRealtimeNanos() }
         override fun onPrep() {}
+        override fun onTone(tone: WindowTone) {}
+        override fun onCommand(command: RangeCommand) {}
     }
 
     private val schedule = ScheduleBuilder.build(

@@ -135,7 +135,8 @@ data class SettingsEntity(
     val afterWindowMs: Long = 1_000,
     /** See DetectorConfig.LIVE_FIRE_REFRACTORY_MS for why 300. */
     val refractoryMs: Int = 300,
-    val interSeriesRestMs: Long = 30_000,
+    /** At least one minute before the next LOAD, rules 8.7.6.4 and 8.7.6.5. */
+    val interSeriesRestMs: Long = 60_000,
     val loadPhaseEnabled: Boolean = true,
     val loadPhaseMs: Long = 60_000,
     /** "system", "en" or "pl". */
@@ -158,6 +159,12 @@ data class SettingsEntity(
     /** How loud the shooter's own shots are here, from guided calibration; null until that has run. */
     val shotLevel: Float? = null,
     val dryShotLevel: Float? = null,
+    /** Speak LOAD, ATTENTION and UNLOAD. */
+    @ColumnInfo(defaultValue = "0")
+    val spokenCommands: Boolean = false,
+    /** How early the open and close tones are sent to Bluetooth headphones, to be heard on time. */
+    @ColumnInfo(defaultValue = "0")
+    val bluetoothLeadMs: Long = 0,
 )
 
 /* ------------------------------------------------------------------- DAOs -- */
@@ -235,7 +242,7 @@ interface SettingsDao {
         SessionEntity::class, SeriesResultEntity::class, ShotEntity::class,
         ProgramEntity::class, ProgramBlockEntity::class, SettingsEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -301,9 +308,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v6: spoken commands, early Bluetooth sound, and the rulebook's one-minute
+         * rest. As in v3, the rest changes only where it still holds the old default.
+         */
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE settings ADD COLUMN spokenCommands INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE settings ADD COLUMN bluetoothLeadMs INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE settings SET interSeriesRestMs = 60000 WHERE interSeriesRestMs = 30000")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "proshottimer.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }
