@@ -48,16 +48,24 @@ Timings follow the **ISSF Pistol Rules, Edition 2025** (in force from
 The range screen labels a sighting series and shows the 45° hint only where
 the READY position applies. Sighting series are off by default (Settings →
 ISSF rules) and are never counted in statistics. A shot that lands after the
-nominal close but inside the EST tolerance is still marked OT, with "(EST ok)"
+nominal close but inside the EST tolerance is still marked OT, with "EST counts it"
 beside it: a shot an electronic target would have taken, but late against the
 nominal time.
 
 **Range screen options** (Settings → Range screen): a colour-blind palette
-(orange and blue instead of green and red, with ▶/■ glyphs on both palettes), full
+(orange and blue instead of green and red), full
 brightness while on the line, and silencing notifications during a session
 (needs Do Not Disturb access). Pause, Advance and Stop need a 1 s hold while
 a series is live, so a glove brush can't end a series. Advance only shows for
 windows of 20 s or more.
+
+**Look.** The app is black and white; red and green are kept for the range lights and
+for shots judged against them. FIRE is an unbroken bright field with a triangle, a closed
+target is a darker field with a square inside a thick black frame, so either one can be
+told from colour, brightness, outline, shape or word alone. Colours, type, spacing and
+shapes live in `ui/theme/Theme.kt`, shared components in `ui/common/`. Dark only. The type
+is Sofia Sans (SIL Open Font License, `assets/licenses`). Before and after pictures are in
+`docs/screenshots/`.
 
 ## Building and running
 
@@ -101,7 +109,7 @@ app/
               SessionForegroundService (wake lock, Doze protection)
   audio/      Oboe engine (native) + Java fallback, cue tones
   ui/         Compose screens (home, scope picker, range, review,
-              programs, history/stats, settings), MVVM-lite
+              programs, progress, settings), MVVM-lite
 ```
 
 **Why the timing engine is pure and up-front.** The whole session timeline is

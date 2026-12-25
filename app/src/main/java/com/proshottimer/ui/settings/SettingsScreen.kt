@@ -3,26 +3,24 @@ package com.proshottimer.ui.settings
 import android.app.NotificationManager
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.material3.RadioButton
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import com.proshottimer.domain.model.IssfRuleset
-
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -36,23 +34,34 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
+import androidx.navigation.NavHostController
 import com.proshottimer.R
 import com.proshottimer.data.db.SettingsEntity
 import com.proshottimer.domain.detection.CaliberPreset
 import com.proshottimer.domain.detection.ShotCalibration
+import com.proshottimer.domain.model.IssfRuleset
 import com.proshottimer.service.GuidedCalibration
 import com.proshottimer.ui.appContainer
+import com.proshottimer.ui.common.Choice
+import com.proshottimer.ui.common.ScreenTitle
+import com.proshottimer.ui.common.SecondaryButton
+import com.proshottimer.ui.common.SectionTitle
+import com.proshottimer.ui.common.Stepper
+import com.proshottimer.ui.theme.Ink
+import com.proshottimer.ui.theme.Space
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(nav: NavHostController) {
     val container = appContainer()
     val settings by container.settings.flow().collectAsState(initial = SettingsEntity())
     val scope = rememberCoroutineScope()
@@ -112,36 +121,40 @@ fun SettingsScreen() {
         }
     }
 
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+    ScreenTitle(stringResource(R.string.settings_title), onBack = { nav.popBackStack() })
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = Space.l, end = Space.l, bottom = Space.xl),
+        verticalArrangement = Arrangement.spacedBy(Space.m),
     ) {
-        Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineMedium)
 
         /* ------------------------------------------------ detection ------ */
-        Text(stringResource(R.string.settings_detection), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.settings_sensitivity_hint), style = MaterialTheme.typography.bodySmall)
+        SectionTitle(stringResource(R.string.settings_detection))
+        Text(stringResource(R.string.settings_sensitivity_hint), style = MaterialTheme.typography.bodySmall, color = Ink.Dim)
 
         // Local slider state, committed on release: writing to Room on every
         // drag event floods the DB and the thumb fights the flow's latency.
         var liveSens by remember(settings.micSensitivity) { mutableStateOf(settings.micSensitivity) }
-        Text(stringResource(R.string.settings_mic_sensitivity, (liveSens * 100).toInt()))
+        Text(stringResource(R.string.settings_mic_sensitivity, (liveSens * 100).toInt()), style = MaterialTheme.typography.bodyLarge)
         Slider(
             value = liveSens,
             onValueChange = { liveSens = it },
             onValueChangeFinished = { update { it.copy(micSensitivity = liveSens) } },
         )
         var drySens by remember(settings.dryFireSensitivity) { mutableStateOf(settings.dryFireSensitivity) }
-        Text(stringResource(R.string.settings_dry_sensitivity, (drySens * 100).toInt()))
+        Text(stringResource(R.string.settings_dry_sensitivity, (drySens * 100).toInt()), style = MaterialTheme.typography.bodyLarge)
         Slider(
             value = drySens,
             onValueChange = { drySens = it },
             onValueChangeFinished = { update { it.copy(dryFireSensitivity = drySens) } },
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+            verticalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
             CaliberPreset.entries.forEach { preset ->
-                FilterChip(
+                Choice(
                     selected = settings.caliberPreset == preset.name,
                     onClick = {
                         update {
@@ -152,37 +165,32 @@ fun SettingsScreen() {
                             }
                         }
                     },
-                    label = { Text(caliberLabel(preset)) },
+                    text = caliberLabel(preset),
                 )
             }
         }
 
         // Stacked full-width: the labels are long in both languages and the
         // side-by-side layout wrapped awkwardly.
-        OutlinedButton(
-            onClick = { calibrateAmbient(dryFire = false) },
-            enabled = !calibrating,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(if (calibrating) R.string.settings_calibrating else R.string.settings_calibrate_live))
+        listOf(false to R.string.settings_calibrate_live, true to R.string.settings_calibrate_dry).forEach { (dryFire, label) ->
+            SecondaryButton(
+                stringResource(if (calibrating) R.string.settings_calibrating else label),
+                onClick = { calibrateAmbient(dryFire) },
+                enabled = !calibrating,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        OutlinedButton(
-            onClick = { calibrateAmbient(dryFire = true) },
-            enabled = !calibrating,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(if (calibrating) R.string.settings_calibrating else R.string.settings_calibrate_dry))
-        }
-        Text(stringResource(R.string.settings_shots_hint), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.settings_shots_hint), style = MaterialTheme.typography.bodySmall, color = Ink.Dim)
         listOf(
             Triple(false, R.string.settings_shots_live, settings.shotLevel),
             Triple(true, R.string.settings_shots_dry, settings.dryShotLevel),
         ).forEach { (dryFire, label, level) ->
-            OutlinedButton(
+            SecondaryButton(
+                stringResource(label),
                 onClick = { calibrateShots(dryFire) },
                 enabled = !calibrating,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(label)) }
+            )
             if (level != null) {
                 TextButton(
                     onClick = { update { if (dryFire) it.copy(dryShotLevel = null) else it.copy(shotLevel = null) } },
@@ -197,17 +205,17 @@ fun SettingsScreen() {
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        StepperRow(
-            label = stringResource(R.string.settings_refractory, settings.refractoryMs),
-            onDec = { update { it.copy(refractoryMs = (it.refractoryMs - 25).coerceAtLeast(50)) } },
-            onInc = { update { it.copy(refractoryMs = (it.refractoryMs + 25).coerceAtMost(600)) } },
+        Stepper(
+            stringResource(R.string.settings_refractory), "${settings.refractoryMs}",
+            onLess = { update { it.copy(refractoryMs = (it.refractoryMs - 25).coerceAtLeast(50)) } },
+            onMore = { update { it.copy(refractoryMs = (it.refractoryMs + 25).coerceAtMost(600)) } },
         )
-        Text(stringResource(R.string.settings_refractory_hint), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.settings_refractory_hint), style = MaterialTheme.typography.bodySmall, color = Ink.Dim)
 
-        HorizontalDivider()
+        HorizontalDivider(color = Ink.Line)
 
         /* ----------------------------------------------------- cues ------ */
-        Text(stringResource(R.string.settings_cues), style = MaterialTheme.typography.titleLarge)
+        SectionTitle(stringResource(R.string.settings_cues))
         ToggleRow(stringResource(R.string.settings_audio_cues), settings.audioCues) { v ->
             update { it.copy(audioCues = v) }
         }
@@ -217,36 +225,40 @@ fun SettingsScreen() {
         ToggleRow(stringResource(R.string.settings_max_volume), settings.maxVolumeOverride) { v ->
             update { it.copy(maxVolumeOverride = v) }
         }
-        Text(stringResource(R.string.settings_cues_hint), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.settings_cues_hint), style = MaterialTheme.typography.bodySmall, color = Ink.Dim)
 
-        HorizontalDivider()
+        HorizontalDivider(color = Ink.Line)
 
         /* ---------------------------------------------------- rules ------ */
-        Text(stringResource(R.string.settings_rules), style = MaterialTheme.typography.titleLarge)
+        SectionTitle(stringResource(R.string.settings_rules))
         listOf(
             IssfRuleset.ISSF_2025 to R.string.settings_ruleset_2025,
             IssfRuleset.ISSF_2023 to R.string.settings_ruleset_2023,
         ).forEach { (ruleset, labelRes) ->
+            val chosen = IssfRuleset.parse(settings.issfRuleset) == ruleset
+            // The whole row selects, label included.
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().testTag("ruleset_${ruleset.name}"),
+                horizontalArrangement = Arrangement.spacedBy(Space.m),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectable(selected = chosen, role = Role.RadioButton) { update { it.copy(issfRuleset = ruleset.name) } }
+                    .heightIn(min = Space.touch)
+                    .testTag("ruleset_${ruleset.name}"),
             ) {
-                RadioButton(
-                    selected = IssfRuleset.parse(settings.issfRuleset) == ruleset,
-                    onClick = { update { it.copy(issfRuleset = ruleset.name) } },
-                )
+                RadioButton(selected = chosen, onClick = null)
                 Text(stringResource(labelRes), style = MaterialTheme.typography.bodyLarge)
             }
         }
         ToggleRow(stringResource(R.string.settings_sighting), settings.sightingSeries) { v ->
             update { it.copy(sightingSeries = v) }
         }
-        Text(stringResource(R.string.settings_rules_hint), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.settings_rules_hint), style = MaterialTheme.typography.bodySmall, color = Ink.Dim)
 
-        HorizontalDivider()
+        HorizontalDivider(color = Ink.Line)
 
         /* ---------------------------------------------- range screen ------ */
-        Text(stringResource(R.string.settings_range_screen), style = MaterialTheme.typography.titleLarge)
+        SectionTitle(stringResource(R.string.settings_range_screen))
         ToggleRow(stringResource(R.string.settings_color_blind), settings.colorBlindPalette) { v ->
             update { it.copy(colorBlindPalette = v) }
         }
@@ -263,16 +275,16 @@ fun SettingsScreen() {
                 )
             }
         }
-        Text(stringResource(R.string.settings_silence_hint), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.settings_silence_hint), style = MaterialTheme.typography.bodySmall, color = Ink.Dim)
 
-        HorizontalDivider()
+        HorizontalDivider(color = Ink.Line)
 
         /* --------------------------------------------------- timing ------ */
-        Text(stringResource(R.string.settings_timing), style = MaterialTheme.typography.titleLarge)
-        StepperRow(
-            label = stringResource(R.string.settings_ready_interval, settings.readyIntervalMs / 1000.0),
-            onDec = { update { it.copy(readyIntervalMs = (it.readyIntervalMs - 500).coerceAtLeast(3_000)) } },
-            onInc = { update { it.copy(readyIntervalMs = (it.readyIntervalMs + 500).coerceAtMost(15_000)) } },
+        SectionTitle(stringResource(R.string.settings_timing))
+        Stepper(
+            stringResource(R.string.settings_ready_interval), "%.1f".format(settings.readyIntervalMs / 1000.0),
+            onLess = { update { it.copy(readyIntervalMs = (it.readyIntervalMs - 500).coerceAtLeast(3_000)) } },
+            onMore = { update { it.copy(readyIntervalMs = (it.readyIntervalMs + 500).coerceAtMost(15_000)) } },
         )
         ToggleRow(stringResource(R.string.settings_ready_jitter), settings.readyJitterEnabled) { v ->
             update { it.copy(readyJitterEnabled = v) }
@@ -281,26 +293,29 @@ fun SettingsScreen() {
             update { it.copy(loadPhaseEnabled = v) }
         }
         if (settings.loadPhaseEnabled) {
-            StepperRow(
-                label = stringResource(R.string.settings_load_phase_length, settings.loadPhaseMs / 1000),
-                onDec = { update { it.copy(loadPhaseMs = (it.loadPhaseMs - 10_000).coerceAtLeast(10_000)) } },
-                onInc = { update { it.copy(loadPhaseMs = (it.loadPhaseMs + 10_000).coerceAtMost(300_000)) } },
+            Stepper(
+                stringResource(R.string.settings_load_phase_length), "${settings.loadPhaseMs / 1000}",
+                onLess = { update { it.copy(loadPhaseMs = (it.loadPhaseMs - 10_000).coerceAtLeast(10_000)) } },
+                onMore = { update { it.copy(loadPhaseMs = (it.loadPhaseMs + 10_000).coerceAtMost(300_000)) } },
             )
         }
-        StepperRow(
-            label = stringResource(R.string.settings_rest, settings.interSeriesRestMs / 1000),
-            onDec = { update { it.copy(interSeriesRestMs = (it.interSeriesRestMs - 10_000).coerceAtLeast(5_000)) } },
-            onInc = { update { it.copy(interSeriesRestMs = (it.interSeriesRestMs + 10_000).coerceAtMost(300_000)) } },
+        Stepper(
+            stringResource(R.string.settings_rest), "${settings.interSeriesRestMs / 1000}",
+            onLess = { update { it.copy(interSeriesRestMs = (it.interSeriesRestMs - 10_000).coerceAtLeast(5_000)) } },
+            onMore = { update { it.copy(interSeriesRestMs = (it.interSeriesRestMs + 10_000).coerceAtMost(300_000)) } },
         )
 
-        HorizontalDivider()
+        HorizontalDivider(color = Ink.Line)
 
         /* ------------------------------------------------- language ------ */
-        Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.settings_language))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+            verticalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
             listOf("system" to R.string.lang_system, "en" to R.string.lang_en, "pl" to R.string.lang_pl)
                 .forEach { (code, labelRes) ->
-                    FilterChip(
+                    Choice(
                         selected = settings.language == code,
                         onClick = {
                             update { it.copy(language = code) }
@@ -309,10 +324,11 @@ fun SettingsScreen() {
                                 else LocaleListCompat.forLanguageTags(code),
                             )
                         },
-                        label = { Text(stringResource(labelRes)) },
+                        text = stringResource(labelRes),
                     )
                 }
         }
+    }
     }
 }
 
@@ -331,26 +347,12 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = Space.touch)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = null)
-    }
-}
-
-@Composable
-private fun StepperRow(label: String, onDec: () -> Unit, onInc: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onDec) { Text("-") }
-            OutlinedButton(onClick = onInc) { Text("+") }
-        }
     }
 }

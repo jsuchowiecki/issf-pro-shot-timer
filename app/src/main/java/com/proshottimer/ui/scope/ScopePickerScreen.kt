@@ -1,22 +1,23 @@
 package com.proshottimer.ui.scope
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -39,6 +41,12 @@ import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.model.StageType
 import com.proshottimer.domain.model.TrainingScope
 import com.proshottimer.ui.Routes
+import com.proshottimer.ui.common.PrimaryButton
+import com.proshottimer.ui.common.ScreenTitle
+import com.proshottimer.ui.common.Stepper
+import com.proshottimer.ui.common.eventTitle
+import com.proshottimer.ui.theme.Ink
+import com.proshottimer.ui.theme.Space
 
 /** One flat choice per event: pick a time limit / stage / match, reps, Start. */
 private sealed class Option(val labelRes: Int) {
@@ -92,76 +100,115 @@ fun ScopePickerScreen(nav: NavHostController, eventName: String) {
     var reps by remember { mutableIntStateOf(defaultReps(options.first(), event)) }
     var customSeconds by remember { mutableStateOf("5") }
     var customShots by remember { mutableStateOf("5") }
+    // Null while a custom value can't be read; START waits for it.
+    val scope = buildScope(event, selected, reps, customSeconds, customShots)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(eventTitle(event), style = MaterialTheme.typography.headlineMedium)
-        Text(stringResource(R.string.scope_pick_hint), color = MaterialTheme.colorScheme.secondary)
-
-        options.forEach { option ->
-            FilterChip(
-                selected = selected == option,
-                onClick = {
-                    selected = option
-                    reps = defaultReps(option, event)
-                },
-                label = {
-                    Text(
-                        stringResource(option.labelRes),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(vertical = 14.dp),
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        if (selected is Option.Series || selected is Option.Dry || selected is Option.Custom) {
-            RepsStepper(reps) { reps = it.coerceIn(1, 50) }
-        }
-
-        if (selected is Option.Custom) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = customSeconds,
-                    onValueChange = { customSeconds = it },
-                    label = { Text(stringResource(R.string.scope_custom_seconds)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f),
-                )
-                if (event != IssfEvent.DRY_FIRE) {
-                    OutlinedTextField(
-                        value = customShots,
-                        onValueChange = { customShots = it },
-                        label = { Text(stringResource(R.string.scope_custom_shots)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        ScreenTitle(eventTitle(event), onBack = { nav.popBackStack() })
+        val list = @Composable { modifier: Modifier ->
+            Column(modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                options.forEach { option ->
+                    OptionRow(stringResource(option.labelRes), selected == option) {
+                        selected = option
+                        reps = defaultReps(option, event)
+                    }
                 }
             }
         }
-
-        Spacer(Modifier.weight(1f, fill = false))
-        Button(
-            onClick = {
-                buildScope(event, selected, reps, customSeconds, customShots)?.let {
-                    nav.navigate(Routes.range(it.encode()))
+        // Under the thumb, and always in view however long the list is.
+        val choices = @Composable { modifier: Modifier ->
+            Column(
+                modifier.padding(horizontal = Space.l, vertical = Space.m),
+                verticalArrangement = Arrangement.spacedBy(Space.m),
+            ) {
+                if (selected is Option.Custom) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                        NumberField(
+                            customSeconds, { customSeconds = it }, stringResource(R.string.scope_custom_seconds),
+                            KeyboardType.Decimal, isError = seconds(customSeconds) == null, Modifier.weight(1f),
+                        )
+                        if (event != IssfEvent.DRY_FIRE) {
+                            NumberField(
+                                customShots, { customShots = it }, stringResource(R.string.scope_custom_shots),
+                                KeyboardType.Number, isError = customShots.toIntOrNull() == null, Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(72.dp),
-        ) {
-            Text(stringResource(R.string.scope_start), style = MaterialTheme.typography.headlineSmall)
+                if (selected is Option.Series || selected is Option.Dry || selected is Option.Custom) {
+                    Stepper(
+                        stringResource(R.string.scope_reps), "$reps",
+                        onLess = { reps = (reps - 1).coerceAtLeast(1) },
+                        onMore = { reps = (reps + 1).coerceAtMost(50) },
+                    )
+                }
+                PrimaryButton(
+                    stringResource(R.string.scope_start),
+                    onClick = { scope?.let { nav.navigate(Routes.range(it.encode())) } },
+                    enabled = scope != null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        BoxWithConstraints(Modifier.weight(1f)) {
+            if (maxWidth > maxHeight) {
+                Row {
+                    list(Modifier.weight(1f).fillMaxHeight())
+                    choices(Modifier.weight(1f).align(Alignment.Bottom))
+                }
+            } else {
+                Column {
+                    list(Modifier.weight(1f))
+                    choices(Modifier)
+                }
+            }
         }
     }
 }
+
+@Composable
+private fun OptionRow(text: String, selected: Boolean, onClick: () -> Unit) {
+    HorizontalDivider(color = Ink.Line)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(if (selected) Ink.Text else Ink.Background)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 60.dp)
+            .padding(horizontal = Space.l, vertical = Space.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.headlineSmall,
+            color = if (selected) Ink.Background else Ink.Text,
+        )
+    }
+}
+
+@Composable
+private fun NumberField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    keyboard: KeyboardType,
+    isError: Boolean,
+    modifier: Modifier,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        isError = isError,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.titleLarge,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        modifier = modifier,
+    )
+}
+
+/** A Polish keyboard types "5,5". */
+private fun seconds(text: String): Double? = text.replace(',', '.').toDoubleOrNull()
 
 private fun defaultReps(option: Option, event: IssfEvent): Int = when (option) {
     is Option.Series -> option.defaultReps
@@ -183,8 +230,7 @@ private fun buildScope(
         is Option.Match -> TrainingScope.FullMatch
         is Option.Dry -> TrainingScope.DryFire(option.windowMs, reps)
         is Option.Custom -> {
-            val seconds = customSeconds.toDoubleOrNull() ?: return null
-            val windowMs = (seconds * 1000).toLong().coerceIn(500, 3_600_000)
+            val windowMs = ((seconds(customSeconds) ?: return null) * 1000).toLong().coerceIn(500, 3_600_000)
             if (event == IssfEvent.DRY_FIRE) {
                 TrainingScope.DryFire(windowMs, reps)
             } else {
@@ -195,24 +241,3 @@ private fun buildScope(
     }
     return ScopeParam(event, scope)
 }
-
-@Composable
-private fun RepsStepper(reps: Int, onChange: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(stringResource(R.string.scope_reps), style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(onClick = { onChange(reps - 1) }, modifier = Modifier.size(56.dp)) { Text("-") }
-        Text("$reps", style = MaterialTheme.typography.headlineMedium)
-        OutlinedButton(onClick = { onChange(reps + 1) }, modifier = Modifier.size(56.dp)) { Text("+") }
-    }
-}
-
-@Composable
-private fun eventTitle(event: IssfEvent): String = stringResource(
-    when (event) {
-        IssfEvent.RFPM -> R.string.event_rfpm
-        IssfEvent.STP -> R.string.event_stp
-        IssfEvent.CFP -> R.string.event_cfp
-        IssfEvent.SP -> R.string.event_sp
-        IssfEvent.DRY_FIRE -> R.string.event_dry_fire
-    },
-)

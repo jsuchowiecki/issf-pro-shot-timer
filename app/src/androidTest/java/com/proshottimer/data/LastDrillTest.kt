@@ -1,0 +1,65 @@
+package com.proshottimer.data
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.proshottimer.data.db.AppDatabase
+import com.proshottimer.data.repo.CorrectedShot
+import com.proshottimer.data.repo.ScopeParam
+import com.proshottimer.data.repo.TrainingRepository
+import com.proshottimer.domain.engine.WindowInfo
+import com.proshottimer.domain.model.IssfEvent
+import com.proshottimer.domain.model.SeriesKind
+import com.proshottimer.domain.model.ShotSource
+import com.proshottimer.domain.model.TrainingScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** What Home offers to repeat. */
+@RunWith(AndroidJUnit4::class)
+class LastDrillTest {
+
+    private val db = Room.inMemoryDatabaseBuilder(
+        InstrumentationRegistry.getInstrumentation().targetContext, AppDatabase::class.java,
+    ).build()
+    private val repo = TrainingRepository(db)
+
+    @After fun close() = db.close()
+
+    private suspend fun save(session: Long, scope: String, shots: List<Long>, sighting: Boolean = false) = repo.saveSeries(
+        session, recordedAtEpochMs = 1, IssfEvent.RFPM, SeriesKind.RFPM_6, scope, repIndex = 0, repCount = 5,
+        windowDurationMs = 6_000,
+        windows = listOf(WindowInfo(0, 0, 0, 0, 6_000, 7_000, 5)), rawOnsets = emptyList(),
+        corrected = shots.map { CorrectedShot(it, ShotSource.DETECTED, it > 6_000) },
+        firstShotReactionMs = shots.first(), verdictText = "", actualElapsedMs = null, sighting = sighting,
+    )
+
+    @Test
+    fun theLastDrillIsSummedOverItsSessionWithoutSighting() = runBlocking {
+        assertNull(repo.lastDrill().first())
+        val scope = "RFPM~SERIES~RFPM_6~5"
+        val earlier = repo.startSession(0)
+        save(earlier, scope, listOf(900, 2_000, 3_000, 4_000, 5_000))
+        val session = repo.startSession(1)
+        save(session, scope, listOf(1_000, 2_000, 3_000, 4_000, 5_000))
+        save(session, scope, listOf(2_000, 3_000, 4_000, 5_000, 6_500))
+        save(session, "STP~SERIES~STP_10~4", listOf(100), sighting = true)
+
+        val last = repo.lastDrill().first()!!
+        assertEquals(ScopeParam(IssfEvent.RFPM, TrainingScope.IsolatedSeries(SeriesKind.RFPM_6, 5)), last.param)
+        assertEquals(1_500.0, last.reactionMs!!, 0.01)
+        assertEquals(9, last.shotsInWindow)
+        assertEquals(10, last.shotsExpected)
+    }
+
+    @Test
+    fun aDrillThisVersionCannotReadIsNotOffered() = runBlocking {
+        save(repo.startSession(0), "from another version", listOf(1_000))
+        assertNull(repo.lastDrill().first())
+    }
+}

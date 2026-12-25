@@ -3,23 +3,20 @@
     <string name="app_name">ISSF Pro Shot Timer</string>
 
     <!-- Ekran główny -->
-    <string name="event_rfpm">Pistolet szybkostrzelny 25 m</string>
-    <string name="event_rfpm_sub">Serie 8 / 6 / 4 s</string>
-    <string name="event_stp">Pistolet standardowy 25 m</string>
-    <string name="event_stp_sub">Serie 150 / 20 / 10 s</string>
-    <string name="event_cfp">Pistolet centralnego zapłonu 25 m</string>
-    <string name="event_cfp_sub">Część dokładna + szybka</string>
-    <string name="event_sp">Pistolet sportowy 25 m</string>
-    <string name="event_sp_sub">Część dokładna + szybka (.22 LR)</string>
+    <string name="event_rfpm">Pistolet szybkostrzelny 25&#160;m</string>
+    <string name="event_rfpm_sub">8 · 6 · 4 s</string>
+    <string name="event_stp">Pistolet standardowy 25&#160;m</string>
+    <string name="event_stp_sub">150 · 20 · 10 s</string>
+    <string name="event_cfp">Pistolet centralnego zapłonu 25&#160;m</string>
+    <string name="event_cfp_sub">Dokładna · Szybka</string>
+    <string name="event_sp">Pistolet sportowy 25&#160;m</string>
+    <string name="event_sp_sub">Dokładna · Szybka</string>
     <string name="event_dry_fire">Trening „na sucho”</string>
-    <string name="event_dry_fire_sub">Pojedynczy strzał — praca na spuście</string>
+    <string name="event_dry_fire_sub">Jeden strzał</string>
     <string name="home_programs">Programy</string>
-    <string name="home_history">Historia</string>
-    <string name="home_stats">Statystyki</string>
     <string name="home_settings">Ustawienia</string>
 
     <!-- Wybór zakresu -->
-    <string name="scope_pick_hint">Wybierz, co trenujesz, i naciśnij Start.</string>
     <string name="scope_8s">Seria 8 s</string>
     <string name="scope_6s">Seria 6 s</string>
     <string name="scope_4s">Seria 4 s</string>
@@ -49,7 +46,7 @@
     <string name="range_preparing">Przygotowanie…</string>
     <string name="range_progress">Seria %1$d z %2$d</string>
     <string name="range_exposure">Ukazanie %1$d z %2$d</string>
-    <string name="range_ready_45">GOTÓW — ramię 45°</string>
+    <string name="range_ready_45">Ramię w dół, 45°</string>
     <string name="range_pause">Pauza</string>
     <string name="range_resume">Wznów</string>
     <string name="range_advance">Dalej</string>
@@ -82,13 +79,10 @@
     <string name="abort_end_session">Zakończ trening</string>
 
     <!-- Podgląd / informacja zwrotna -->
-    <string name="review_title">Seria %1$d — podgląd</string>
-    <string name="review_count_mismatch">Wykryto %1$d strzałów, oczekiwano %2$d — popraw poniżej</string>
+    <string name="review_title">Seria %1$d</string>
     <string name="review_no_mic">Brak detekcji w tej serii (mikrofon niedostępny). Możesz dodać strzały ręcznie.</string>
-    <string name="review_timeline_hint">Dotknij strzał, aby zaznaczyć. Przeciągnij, aby przesunąć. Zielone = okno, czerwone = OT.</string>
-    <string name="review_timeline_hint_color_blind">Dotknij strzał, aby zaznaczyć. Przeciągnij, aby przesunąć. Pomarańczowe = okno, niebieskie = OT.</string>
     <string name="review_add_shot">Dodaj strzał</string>
-    <string name="review_delete_shot">Usuń strzał</string>
+    <string name="review_delete_shot">Usuń</string>
     <string name="review_undo">Cofnij</string>
     <string name="review_detection_limits">Uwaga: Twoje strzały od innych stanowisk odróżnia tylko głośność, a silne echo może policzyć strzał podwójnie. Sprawdź przed zapisem.</string>
     <string name="review_audio_lost">W tej serii utracono %1$s dźwięku. Brakuje strzałów oddanych w tym czasie.</string>
@@ -99,22 +93,18 @@
     <string name="review_uncertain_remove_all">Usuń wszystkie</string>
     <string name="review_save">Zapisz</string>
     <string name="review_discard">Odrzuć</string>
-    <string name="metric_reaction">Reakcja do 1. strzału</string>
-    <string name="metric_splits">Interwały</string>
-    <string name="metric_split_sd">Równość interwałów (SD)</string>
-    <string name="metric_fast_slow">Najszybszy / najwolniejszy interwał</string>
-    <string name="metric_margin">Zapas po ostatnim strzale</string>
-    <string name="metric_time_used">Łączny czas</string>
-    <string name="metric_exposure_n">Reakcja, ukazanie %1$d</string>
+    <string name="metric_reaction">Pierwszy strzał</string>
+    <string name="metric_split_sd">Rozrzut interwałów (SD)</string>
+    <string name="metric_margin">Zapas czasu</string>
+    <string name="metric_time_used">Wykorzystany czas</string>
     <string name="metric_reaction_spread">Rozrzut reakcji</string>
     <string name="metric_miss">brak strzału</string>
-    <string name="metric_ot">OT (po czasie)</string>
     <string name="verdict_clean_consistent">Wszystkie strzały w oknie, równy rytm</string>
     <string name="verdict_clean_uneven">Wszystkie strzały w oknie, nierówny rytm (SD %1$s)</string>
     <string name="verdict_late">Strzał %1$d OT o %2$s</string>
     <string name="verdict_late_est">Strzał %1$d OT o %2$s, w tolerancji tarcz elektronicznych (tarcza elektroniczna by go zaliczyła)</string>
     <string name="verdict_clean_slow_fire">Wszystkie strzały w czasie, wykorzystano %1$s</string>
-    <string name="metric_est_ok">EST ok</string>
+    <string name="metric_est_ok">EST zaliczy</string>
     <string name="verdict_early">Strzał %1$d za wcześnie o %2$s</string>
     <string name="verdict_shortfall">Wykryto %1$d z %2$d strzałów — rytm nieobliczony</string>
     <string name="verdict_surplus">Wykryto %1$d strzałów, oczekiwano %2$d — usuń nadmiarowe</string>
@@ -143,19 +133,12 @@
     <string name="builder_save">Zapisz program</string>
 
     <!-- Historia / statystyki -->
-    <string name="history_title">Historia</string>
-    <string name="history_empty">Brak sesji.</string>
     <string name="history_in_progress">W trakcie</string>
     <string name="session_detail_title">Sesja</string>
-    <string name="series_rep">powt. %1$d z %2$d</string>
+    <string name="series_rep">%1$d z %2$d</string>
     <string name="series_advanced">Zakończono wcześniej po %1$s</string>
-    <string name="stats_title">Statystyki</string>
-    <string name="stats_empty">Najpierw wykonaj serie.</string>
-    <string name="stats_avg_split">Średni interwał</string>
-    <string name="stats_split_sd">Równość interwałów (SD)</string>
-    <string name="stats_avg_reaction">Średnia reakcja do 1. strzału</string>
-    <string name="stats_in_window">Strzały w oknie</string>
-    <string name="stats_reaction_sd">Równość reakcji (SD)</string>
+    <string name="stats_in_window">Strzały w czasie</string>
+    <string name="stats_reaction_sd">Rozrzut reakcji (SD)</string>
 
     <!-- Ustawienia -->
     <string name="settings_title">Ustawienia</string>
@@ -177,7 +160,7 @@
     <string name="settings_shots_too_few">Usłyszano za mało strzałów. Przysuń telefon i spróbuj ponownie.</string>
     <string name="settings_shots_too_quiet">Twoje strzały ledwo wybijają się ponad tło. Przysuń telefon i spróbuj ponownie.</string>
     <string name="settings_shots_uneven">Strzały za bardzo różniły się głośnością, być może strzelało też inne stanowisko. Spróbuj ponownie.</string>
-    <string name="settings_refractory">Okres martwy: %1$d ms</string>
+    <string name="settings_refractory">Okres martwy po strzale, ms</string>
     <string name="settings_refractory_hint">Ignoruje powtórne dźwięki tak szybko po strzale. Na 25 m odgłos trafienia w tarczę wraca po ok. 150 ms — poniżej 300 ms zostaje policzony jako drugi strzał.</string>
     <string name="caliber_22">.22 LR</string>
     <string name="caliber_centre">Centralny zapłon</string>
@@ -198,11 +181,11 @@
     <string name="settings_silence">Tryb Nie przeszkadzać podczas treningu</string>
     <string name="settings_silence_hint">Wycisza połączenia i powiadomienia podczas sesji (alarmy nadal dzwonią), więc połączenie nie przerwie serii. Android raz poprosi o zgodę.</string>
     <string name="settings_timing">Czasy</string>
-    <string name="settings_ready_interval">Interwał gotowości: %1$.1f s</string>
+    <string name="settings_ready_interval">Od UWAGA do zielonego, s</string>
     <string name="settings_ready_jitter">Losuj interwał gotowości ±1 s</string>
     <string name="settings_load_phase">Faza ładowania przed serią</string>
-    <string name="settings_load_phase_length">Czas ładowania: %1$d s</string>
-    <string name="settings_rest">Przerwa między seriami: %1$d s</string>
+    <string name="settings_load_phase_length">Czas ładowania, s</string>
+    <string name="settings_rest">Przerwa między seriami, s</string>
     <string name="settings_language">Język</string>
     <string name="lang_system">Systemowy</string>
     <string name="lang_en">English</string>
@@ -222,7 +205,6 @@
     <string name="label_match">Pełny mecz</string>
     <string name="label_stage">Etap</string>
     <string name="label_reps">×%1$d</string>
-    <string name="label_dry_window">Na sucho %1$.1f s</string>
     <string name="label_sighting">Próbna</string>
 
     <!-- Potwierdzenie zakończenia -->
@@ -237,8 +219,6 @@
     <string name="calib_nudge_go">Kalibruj</string>
     <string name="calib_nudge_skip">Kontynuuj mimo to</string>
 
-    <!-- Podgląd — dodatki -->
-
     <!-- Historia -->
     <plurals name="series_count">
         <item quantity="one">%1$d zapisana seria</item>
@@ -250,4 +230,58 @@
     <!-- Usługa -->
     <string name="notification_channel">Sesja treningowa</string>
     <string name="notification_session_running">Trwa sesja treningowa — pomiar czasu chroniony</string>
+
+    <!-- Wspólne -->
+    <string name="action_back">Wstecz</string>
+    <string name="action_less">%1$s: mniej</string>
+    <string name="action_more">%1$s: więcej</string>
+    <string name="label_seconds">%1$s s</string>
+
+    <!-- Ekran główny: ostatni trening -->
+    <string name="home_last_drill">Ostatnio: %1$s</string>
+    <string name="home_first_drill">Zacznij od tego: %1$s</string>
+    <string name="home_repeat">Na stanowisko</string>
+    <string name="home_progress">Postępy</string>
+    <string name="home_reaction">Pierwszy strzał średnio %1$.2f s</string>
+    <string name="home_in_time">%1$d z %2$d w czasie</string>
+    <string name="target_rapid">Tarcza szybkostrzelna 25&#160;m</string>
+    <string name="target_precision">Tarcza dokładna 25&#160;m</string>
+
+    <!-- Podgląd: lista strzałów -->
+    <string name="metric_avg_split">Średni interwał</string>
+    <string name="metric_avg_reaction">Średnia reakcja</string>
+    <string name="review_shot">Strzał %1$d</string>
+    <string name="review_exposure">Ukazanie %1$d</string>
+    <string name="review_ot">OT +%1$s</string>
+    <string name="review_early">Za wcześnie</string>
+    <string name="review_correct">poprawić</string>
+    <string name="review_earlier">%1$s s wcześniej</string>
+    <string name="review_later">%1$s s później</string>
+    <string name="timeline_missed">poza oknem: %1$d</string>
+    <string name="timeline_uncertain">niepewne: %1$d</string>
+
+    <!-- Postępy -->
+    <string name="progress_empty">Brak sesji. Wykonaj serie, a tu pojawią się postępy.</string>
+    <string name="progress_sessions">Sesje</string>
+    <string name="progress_hint">Jeden punkt to jedna sesja, im niżej, tym lepiej. Dotknij wykresu, aby odczytać sesję.</string>
+    <string name="progress_one_session">Potrzebna jeszcze jedna sesja, aby zobaczyć trend.</string>
+    <string name="stats_series">Wykonane serie</string>
+    <plurals name="chart_description">
+        <item quantity="one">%1$s, %2$d sesja: %3$s s.</item>
+        <item quantity="few">%1$s, sesje: %2$d. Pierwsza %3$s s, ostatnia %4$s s, najlepsza %5$s s.</item>
+        <item quantity="many">%1$s, sesje: %2$d. Pierwsza %3$s s, ostatnia %4$s s, najlepsza %5$s s.</item>
+        <item quantity="other">%1$s, sesje: %2$d. Pierwsza %3$s s, ostatnia %4$s s, najlepsza %5$s s.</item>
+    </plurals>
+
+    <!-- Kreator programu -->
+    <string name="builder_untitled">Mój program</string>
+    <string name="builder_up">Przesuń blok %1$d w górę</string>
+    <string name="builder_down">Przesuń blok %1$d w dół</string>
+    <string name="builder_remove">Usuń blok %1$d</string>
+    <plurals name="timeline_shots">
+        <item quantity="one">Oś czasu: %1$d strzał</item>
+        <item quantity="few">Oś czasu: %1$d strzały</item>
+        <item quantity="many">Oś czasu: %1$d strzałów</item>
+        <item quantity="other">Oś czasu: %1$d strzału</item>
+    </plurals>
 </resources>

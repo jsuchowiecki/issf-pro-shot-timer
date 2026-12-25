@@ -88,8 +88,11 @@ dependencies {
     ksp("androidx.room:room-compiler:$room")
 
     testImplementation("junit:junit:4.13.2")
+    debugImplementation("androidx.compose.ui:ui-test-manifest") // the empty activity Compose tests run in
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:rules:1.6.1")
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    // The version Compose asks for calls a method that Android 17 has removed.
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }

@@ -4,22 +4,19 @@
 
     <!-- Home -->
     <string name="event_rfpm">25m Rapid Fire Pistol</string>
-    <string name="event_rfpm_sub">8 / 6 / 4 s series</string>
+    <string name="event_rfpm_sub">8 · 6 · 4 s</string>
     <string name="event_stp">25m Standard Pistol</string>
-    <string name="event_stp_sub">150 / 20 / 10 s series</string>
+    <string name="event_stp_sub">150 · 20 · 10 s</string>
     <string name="event_cfp">25m Centre Fire Pistol</string>
-    <string name="event_cfp_sub">Precision + Duel</string>
+    <string name="event_cfp_sub">Precision · Duel</string>
     <string name="event_sp">25m Sport Pistol</string>
-    <string name="event_sp_sub">Precision + Duel (.22 LR)</string>
+    <string name="event_sp_sub">Precision · Duel</string>
     <string name="event_dry_fire">Dry-fire</string>
-    <string name="event_dry_fire_sub">Single-shot release training</string>
+    <string name="event_dry_fire_sub">Single shot</string>
     <string name="home_programs">Programs</string>
-    <string name="home_history">History</string>
-    <string name="home_stats">Statistics</string>
     <string name="home_settings">Settings</string>
 
     <!-- Scope picker -->
-    <string name="scope_pick_hint">Pick what to train, then Start.</string>
     <string name="scope_8s">8 s series</string>
     <string name="scope_6s">6 s series</string>
     <string name="scope_4s">4 s series</string>
@@ -49,7 +46,7 @@
     <string name="range_preparing">Preparing…</string>
     <string name="range_progress">Series %1$d of %2$d</string>
     <string name="range_exposure">Exposure %1$d of %2$d</string>
-    <string name="range_ready_45">READY — arm at 45°</string>
+    <string name="range_ready_45">Arm down, 45°</string>
     <string name="range_pause">Pause</string>
     <string name="range_resume">Resume</string>
     <string name="range_advance">Advance</string>
@@ -82,13 +79,10 @@
     <string name="abort_end_session">End session</string>
 
     <!-- Review / feedback -->
-    <string name="review_title">Series %1$d — review</string>
-    <string name="review_count_mismatch">Detected %1$d shots, expected %2$d — correct below</string>
+    <string name="review_title">Series %1$d</string>
     <string name="review_no_mic">No shot detection for this series (microphone unavailable). You can add shots manually.</string>
-    <string name="review_timeline_hint">Tap a shot to select. Drag to nudge. Green = window, red = OT.</string>
-    <string name="review_timeline_hint_color_blind">Tap a shot to select. Drag to nudge. Orange = window, blue = OT.</string>
     <string name="review_add_shot">Add shot</string>
-    <string name="review_delete_shot">Delete shot</string>
+    <string name="review_delete_shot">Delete</string>
     <string name="review_undo">Undo</string>
     <string name="review_detection_limits">Note: only loudness separates your shots from other lanes, and hard echoes may count twice. Check before saving.</string>
     <string name="review_audio_lost">%1$s of sound was lost during this series. Shots fired then are missing.</string>
@@ -99,22 +93,18 @@
     <string name="review_uncertain_remove_all">Remove all</string>
     <string name="review_save">Save</string>
     <string name="review_discard">Discard</string>
-    <string name="metric_reaction">First-shot reaction</string>
-    <string name="metric_splits">Splits</string>
-    <string name="metric_split_sd">Split consistency (SD)</string>
-    <string name="metric_fast_slow">Fastest / slowest split</string>
-    <string name="metric_margin">Margin after last shot</string>
-    <string name="metric_time_used">Total time used</string>
-    <string name="metric_exposure_n">Exposure %1$d reaction</string>
+    <string name="metric_reaction">First shot</string>
+    <string name="metric_split_sd">Split spread (SD)</string>
+    <string name="metric_margin">Time left</string>
+    <string name="metric_time_used">Time used</string>
     <string name="metric_reaction_spread">Reaction spread</string>
     <string name="metric_miss">no shot</string>
-    <string name="metric_ot">OT (over time)</string>
     <string name="verdict_clean_consistent">All shots in window, splits consistent</string>
     <string name="verdict_clean_uneven">All shots in window, uneven rhythm (SD %1$s)</string>
     <string name="verdict_late">Shot %1$d OT by %2$s</string>
     <string name="verdict_late_est">Shot %1$d OT by %2$s, inside EST tolerance (an electronic target would still count it)</string>
     <string name="verdict_clean_slow_fire">All shots in window, %1$s used</string>
-    <string name="metric_est_ok">EST ok</string>
+    <string name="metric_est_ok">EST counts it</string>
     <string name="verdict_early">Shot %1$d early by %2$s</string>
     <string name="verdict_shortfall">Detected %1$d of %2$d shots — no rhythm computed</string>
     <string name="verdict_surplus">Detected %1$d shots, expected %2$d — remove extras</string>
@@ -143,19 +133,12 @@
     <string name="builder_save">Save program</string>
 
     <!-- History / stats -->
-    <string name="history_title">History</string>
-    <string name="history_empty">No sessions yet.</string>
     <string name="history_in_progress">In progress</string>
     <string name="session_detail_title">Session</string>
-    <string name="series_rep">rep %1$d of %2$d</string>
+    <string name="series_rep">%1$d of %2$d</string>
     <string name="series_advanced">Advanced early at %1$s</string>
-    <string name="stats_title">Statistics</string>
-    <string name="stats_empty">Fire some series first.</string>
-    <string name="stats_avg_split">Average split</string>
-    <string name="stats_split_sd">Split consistency (SD)</string>
-    <string name="stats_avg_reaction">Average first-shot reaction</string>
-    <string name="stats_in_window">Shots in window</string>
-    <string name="stats_reaction_sd">Reaction consistency (SD)</string>
+    <string name="stats_in_window">Shots in time</string>
+    <string name="stats_reaction_sd">Reaction spread (SD)</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
@@ -177,7 +160,7 @@
     <string name="settings_shots_too_few">Not enough shots heard. Move the phone closer and try again.</string>
     <string name="settings_shots_too_quiet">Your shots barely stand out from the background. Move the phone closer and try again.</string>
     <string name="settings_shots_uneven">The shots differed too much in loudness, perhaps another lane fired too. Try again.</string>
-    <string name="settings_refractory">Refractory period: %1$d ms</string>
+    <string name="settings_refractory">Dead time after a shot, ms</string>
     <string name="settings_refractory_hint">Ignores repeat sounds this soon after a shot. At 25 m the bullet striking the target is heard back ~150 ms later — below 300 ms it gets counted as a second shot.</string>
     <string name="caliber_22">.22 LR</string>
     <string name="caliber_centre">Centre fire</string>
@@ -198,11 +181,11 @@
     <string name="settings_silence">Do Not Disturb during sessions</string>
     <string name="settings_silence_hint">Silences calls and notifications while a session runs (alarms still sound), so a call cannot abort a series. Android asks you once to allow this.</string>
     <string name="settings_timing">Timing</string>
-    <string name="settings_ready_interval">Ready interval: %1$.1f s</string>
+    <string name="settings_ready_interval">ATTENTION to green, s</string>
     <string name="settings_ready_jitter">Randomize ready interval ±1 s</string>
     <string name="settings_load_phase">Loading phase before series</string>
-    <string name="settings_load_phase_length">Loading time: %1$d s</string>
-    <string name="settings_rest">Rest between series: %1$d s</string>
+    <string name="settings_load_phase_length">Load time, s</string>
+    <string name="settings_rest">Rest between series, s</string>
     <string name="settings_language">Language</string>
     <string name="lang_system">System</string>
     <string name="lang_en">English</string>
@@ -222,7 +205,6 @@
     <string name="label_match">Full match</string>
     <string name="label_stage">Stage</string>
     <string name="label_reps">×%1$d</string>
-    <string name="label_dry_window">Dry-fire %1$.1f s</string>
     <string name="label_sighting">Sighting</string>
 
     <!-- Stop confirmation -->
@@ -237,8 +219,6 @@
     <string name="calib_nudge_go">Calibrate</string>
     <string name="calib_nudge_skip">Continue anyway</string>
 
-    <!-- Review extras -->
-
     <!-- History -->
     <plurals name="series_count">
         <item quantity="one">%1$d series saved</item>
@@ -248,4 +228,54 @@
     <!-- Service -->
     <string name="notification_channel">Training session</string>
     <string name="notification_session_running">Training session running — timing protected</string>
+
+    <!-- Common -->
+    <string name="action_back">Back</string>
+    <string name="action_less">%1$s: less</string>
+    <string name="action_more">%1$s: more</string>
+    <string name="label_seconds">%1$s s</string>
+
+    <!-- Home: last drill -->
+    <string name="home_last_drill">Last drill, %1$s</string>
+    <string name="home_first_drill">Start with this, %1$s</string>
+    <string name="home_repeat">Go to the line</string>
+    <string name="home_progress">Progress</string>
+    <string name="home_reaction">First shot %1$.2f s on average</string>
+    <string name="home_in_time">%1$d of %2$d in time</string>
+    <string name="target_rapid">25&#160;m rapid fire target</string>
+    <string name="target_precision">25&#160;m precision target</string>
+
+    <!-- Review: shot list -->
+    <string name="metric_avg_split">Average split</string>
+    <string name="metric_avg_reaction">Average reaction</string>
+    <string name="review_shot">Shot %1$d</string>
+    <string name="review_exposure">Exposure %1$d</string>
+    <string name="review_ot">OT +%1$s</string>
+    <string name="review_early">Too early</string>
+    <string name="review_correct">correct</string>
+    <string name="review_earlier">%1$s s earlier</string>
+    <string name="review_later">%1$s s later</string>
+    <string name="timeline_missed">%1$d outside the window</string>
+    <string name="timeline_uncertain">%1$d uncertain</string>
+
+    <!-- Progress -->
+    <string name="progress_empty">No sessions yet. Fire some series and your progress shows here.</string>
+    <string name="progress_sessions">Sessions</string>
+    <string name="progress_hint">One point per session, lower is better. Tap a chart to read a session.</string>
+    <string name="progress_one_session">Train this once more to see a trend.</string>
+    <string name="stats_series">Series fired</string>
+    <plurals name="chart_description">
+        <item quantity="one">%1$s, %2$d session: %3$s s.</item>
+        <item quantity="other">%1$s, %2$d sessions. First %3$s s, latest %4$s s, best %5$s s.</item>
+    </plurals>
+
+    <!-- Program builder -->
+    <string name="builder_untitled">My program</string>
+    <string name="builder_up">Move block %1$d up</string>
+    <string name="builder_down">Move block %1$d down</string>
+    <string name="builder_remove">Remove block %1$d</string>
+    <plurals name="timeline_shots">
+        <item quantity="one">Timeline: %1$d shot</item>
+        <item quantity="other">Timeline: %1$d shots</item>
+    </plurals>
 </resources>
