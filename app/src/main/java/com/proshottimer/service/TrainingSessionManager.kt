@@ -15,6 +15,7 @@ import com.proshottimer.audio.CueTones
 import com.proshottimer.audio.isBluetoothAudioActive
 import com.proshottimer.data.db.SettingsEntity
 import com.proshottimer.data.repo.CorrectedShot
+import com.proshottimer.data.repo.RawOnset
 import com.proshottimer.data.repo.ScopeParam
 import com.proshottimer.data.repo.SettingsRepository
 import com.proshottimer.data.repo.TrainingRepository
@@ -22,6 +23,8 @@ import com.proshottimer.domain.analysis.FeedbackComputer
 import com.proshottimer.domain.analysis.SeriesAnalyzer
 import com.proshottimer.domain.analysis.SeriesFeedback
 import com.proshottimer.domain.detection.CueToneBlanking
+import com.proshottimer.domain.detection.DetectorConfig
+import com.proshottimer.domain.detection.ShotSelector
 import com.proshottimer.domain.engine.ScheduleBuilder
 import com.proshottimer.domain.engine.SessionPlanner
 import com.proshottimer.domain.engine.WindowInfo
@@ -29,6 +32,7 @@ import com.proshottimer.domain.model.IssfEvent
 import com.proshottimer.domain.model.SeriesSpec
 import com.proshottimer.domain.model.ShotSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,12 +44,16 @@ data class PendingSeries(
     val spec: SeriesSpec,
     /** Windows on the schedule timeline. */
     val windows: List<WindowInfo>,
-    /** Raw detected onsets, series-local ms (0 = first window open). Audit trail, unfiltered. */
-    val rawOnsets: List<Long>,
+    /** Every sound detected, series-local ms (0 = first window open). Audit trail, never edited. */
+    val rawOnsets: List<RawOnset>,
     /** Working corrected set, series-local ms. */
     val corrected: List<CorrectedShot>,
+    /** Sounds that may have been shots. They count only once the shooter says they are. */
+    val uncertain: List<CorrectedShot>,
     val feedback: SeriesFeedback,
     val micWasAvailable: Boolean,
+    /** Audio that never arrived; a shot fired then cannot have been detected. */
+    val audioLostMs: Long = 0,
 )
 
 /**
@@ -63,6 +71,8 @@ class TrainingSessionManager(
     var player: SessionPlayer? = null
         private set
     private var detection: ShotDetectionController? = null
+    private var detectorConfig: DetectorConfig? = null
+    private var micWatch: Job? = null
 
     private val _pendingReview = MutableStateFlow<PendingSeries?>(null)
     val pendingReview: StateFlow<PendingSeries?> = _pendingReview.asStateFlow()
@@ -163,47 +173,58 @@ class TrainingSessionManager(
         }
 
         p.start()
-        val micOk = micPermitted && det.start(
-            settingsRepo.detectorConfig(settings, dryFire, audioEngine.sampleRate),
-            p,
-        )
-        _micAvailable.value = micOk
+        val config = settingsRepo.detectorConfig(settings, dryFire, audioEngine.sampleRate)
+        detectorConfig = config
+        _micAvailable.value = micPermitted && det.start(config, p)
+        // The microphone can also go away in the middle of a session.
+        if (micPermitted) micWatch = scope.launch { det.micAvailable.collect { _micAvailable.value = it } }
     }
 
-    private fun onSeriesFinished(event: PlayerEvent.SeriesFinished) {
+    private suspend fun onSeriesFinished(event: PlayerEvent.SeriesFinished) {
         val p = player ?: return
         val spec = p.schedule.series[event.seriesIndex].spec
         val zero = event.windows.first().openAtMs
         val completeAt = p.schedule.series[event.seriesIndex].completeAtMs
+        // A shot at the very end of the series is still on its way from the microphone.
+        detection?.awaitHeard(p.realElapsedMs())
+        if (player !== p) return // stopped meanwhile
         val all = detection?.onsetsForSeries(event.windows, completeAt).orEmpty()
 
-        // The mic hears our own cue tones/buzz at the window boundaries; drop
-        // onsets inside the scheduled blanking intervals. Raw stays unfiltered.
-        val audible = if (settings.audioCues || settings.hapticCues) {
-            CueToneBlanking.filter(all, CueToneBlanking.ranges(event.windows))
-        } else {
-            all
-        }
-        // Every onset up to its exposure's registration end (close + 1 s) is a
+        // Every sound up to its exposure's registration end (close + 1 s) may be a
         // shot the shooter fired; the analyzer flags the post-close ones late,
-        // which the UI shows as OT. Anything past that was never captured.
-        val counted = audible.filter { t ->
-            val w = event.windows.lastOrNull { it.openAtMs <= t } ?: event.windows.first()
-            t <= w.afterEndAtMs
+        // which the UI shows as OT. Anything past that belongs to no exposure.
+        val inReach = all.filter { o ->
+            val w = event.windows.lastOrNull { it.openAtMs <= o.timeMs } ?: event.windows.first()
+            o.timeMs <= w.afterEndAtMs
         }
+        val config = detectorConfig
+        val shots = if (config == null) emptyList() else ShotSelector.select(
+            inReach,
+            // The mic hears our own cue tones/buzz at the window boundaries.
+            blanked = if (settings.audioCues || settings.hapticCues) CueToneBlanking.ranges(event.windows) else emptyList(),
+            refractoryMs = config.refractoryMs,
+            expectedShots = spec.expectedShotsTotal,
+            usualLevel = if (config.dryFire) settings.dryShotLevel else settings.shotLevel,
+        )
+        val (uncertain, counted) = shots.partition { it.isUncertain }
 
-        val analysis = SeriesAnalyzer.analyze(spec, event.windows, counted)
-        val corrected = analysis.shots.map {
-            CorrectedShot(it.timeMs - zero, ShotSource.DETECTED, it.isLate)
+        val analysis = SeriesAnalyzer.analyze(spec, event.windows, counted.map { it.timeMs })
+        val corrected = analysis.shots.zip(counted) { shot, heard ->
+            CorrectedShot(shot.timeMs - zero, ShotSource.DETECTED, shot.isLate, heard.level, heard.confidence)
         }
+        val confidences = shots.associate { it.timeMs to it.confidence }
         _pendingReview.value = PendingSeries(
             seriesIndex = event.seriesIndex,
             spec = spec,
             windows = event.windows,
-            rawOnsets = all.map { it - zero },
+            rawOnsets = all.map { RawOnset(it.timeMs - zero, it.level, confidences[it.timeMs]) },
             corrected = corrected,
+            uncertain = uncertain.map {
+                CorrectedShot(it.timeMs - zero, ShotSource.DETECTED, isLate = false, it.level, it.confidence)
+            },
             feedback = FeedbackComputer.compute(spec, analysis),
             micWasAvailable = _micAvailable.value,
+            audioLostMs = detection?.audioLostMs(event.windows, completeAt) ?: 0,
         )
     }
 
@@ -211,9 +232,9 @@ class TrainingSessionManager(
     fun recompute(pending: PendingSeries, shots: List<CorrectedShot>): PendingSeries {
         val zero = pending.windows.first().openAtMs
         val analysis = SeriesAnalyzer.analyze(pending.spec, pending.windows, shots.map { it.offsetMs + zero })
-        // Re-derive late flags from the analyzer, preserving each shot's source.
-        val relabelled = analysis.shots.mapIndexed { i, shot ->
-            CorrectedShot(shot.timeMs - zero, shots.sortedBy { it.offsetMs }[i].source, shot.isLate)
+        // Re-derive late flags from the analyzer, preserving everything else about each shot.
+        val relabelled = shots.sortedBy { it.offsetMs }.zip(analysis.shots) { shot, analyzed ->
+            shot.copy(isLate = analyzed.isLate)
         }
         return pending.copy(corrected = relabelled, feedback = FeedbackComputer.compute(pending.spec, analysis))
     }
@@ -229,7 +250,7 @@ class TrainingSessionManager(
             repIndex = pending.seriesIndex,
             repCount = player?.schedule?.series?.size ?: 1,
             windows = pending.windows,
-            rawOnsetOffsetsMs = pending.rawOnsets,
+            rawOnsets = pending.rawOnsets,
             corrected = pending.corrected,
             firstShotReactionMs = pending.feedback.analysis.firstShotReactionMs,
             verdictText = verdictText,
@@ -266,8 +287,9 @@ class TrainingSessionManager(
 
     /** The shooter chose to fire an aborted series again: rewind to it and forget what the mic heard. */
     fun repeatAbortedSeries() {
-        val startAtMs = player?.repeatAbortedSeries() ?: return
-        detection?.discardOnsetsFrom(startAtMs)
+        val p = player ?: return
+        val startAtMs = p.repeatAbortedSeries() ?: return
+        detection?.discardOnsetsFrom(startAtMs, p.realElapsedMs())
         // A call that took audio focus for good does not hand it back by itself.
         requestAudioFocus(context.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
         _abortReason.value = null
@@ -275,6 +297,8 @@ class TrainingSessionManager(
 
     fun stop() {
         player?.stop()
+        micWatch?.cancel()
+        micWatch = null
         detection?.stop()
         audioEngine.closeOutput()
         abandonAudioFocus()
@@ -288,6 +312,7 @@ class TrainingSessionManager(
         }
         player = null
         detection = null
+        detectorConfig = null
         _pendingReview.value = null
         seriesEvents = emptyList()
         seriesScopeLabels = emptyList()

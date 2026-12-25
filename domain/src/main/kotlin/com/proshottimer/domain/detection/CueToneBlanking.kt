@@ -38,7 +38,4 @@ object CueToneBlanking {
             w.closeAtMs..(w.closeAtMs + CLOSE_BLANK_MS),
         )
     }
-
-    fun filter(onsetsMs: List<Long>, ranges: List<LongRange>): List<Long> =
-        onsetsMs.filter { t -> ranges.none { t in it } }
 }

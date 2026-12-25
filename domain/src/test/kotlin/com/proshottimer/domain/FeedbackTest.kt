@@ -152,4 +152,19 @@ class FeedbackTest {
         assertEquals(a.inWindowCount, p.inWindowCount)
         assertEquals(a.lateCount, p.lateCount)
     }
+
+    @Test
+    fun `lateness is measured from the real close when the shooter ended the window early`() {
+        // Given: a 240 s precision window closed by hand after 100 s
+        val s = schedule(IssfEvent.SP, TrainingScope.IsolatedSeries(SeriesKind.PRECISION, 1)).collapseWindow(0, 100_000)
+        val w = s.windows.single()
+
+        // When: the last shot falls 0.5 s after that close
+        val times = listOf(20_000L, 40_000, 60_000, 80_000).map { w.openAtMs + it } + (w.closeAtMs + 500)
+        val f = FeedbackComputer.compute(s.series[0].spec, SeriesAnalyzer.analyze(s.series[0].spec, s.windows, times))
+
+        // Then: it was half a second late, not minus 139.5 s
+        assertEquals(500L, (f.verdict as Verdict.LateShot).lateByMs)
+        assertEquals(listOf(0L, 0L, 0L, 0L, 500L), f.analysis.shots.map { it.lateByMs })
+    }
 }

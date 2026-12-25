@@ -11,14 +11,17 @@
 //    (domain layer) so it is unit-testable on the JVM; at 48 kHz mono float the
 //    JNI copy cost is negligible.
 //
-// Neither stream is ever used as a timing reference: the schedule runs on
+// Neither stream drives the schedule. The input stream does report when its frames
+// were captured, so that a sound can be placed on the schedule. The schedule runs on
 // SystemClock.elapsedRealtimeNanos() in Kotlin, and the visual cue is authoritative.
 
 #include <jni.h>
 #include <oboe/Oboe.h>
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <ctime>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -102,20 +105,46 @@ private:
 
 // ----------------------------------------------------------------- input ----
 
-class Recorder : public oboe::AudioStreamDataCallback {
+int64_t nowNanos(clockid_t clock) {
+    timespec t{};
+    clock_gettime(clock, &t);
+    return static_cast<int64_t>(t.tv_sec) * 1000000000LL + t.tv_nsec;
+}
+
+class Recorder : public oboe::AudioStreamDataCallback, public oboe::AudioStreamErrorCallback {
 public:
-    oboe::DataCallbackResult onAudioReady(oboe::AudioStream *, void *audioData, int32_t numFrames) override {
+    oboe::DataCallbackResult onAudioReady(oboe::AudioStream *stream, void *audioData, int32_t numFrames) override {
         const auto *in = static_cast<const float *>(audioData);
         size_t head = head_.load(std::memory_order_relaxed);
         const size_t tail = tail_.load(std::memory_order_acquire);
-        for (int32_t i = 0; i < numFrames; ++i) {
-            const size_t next = (head + 1) % kRingSize;
-            if (next == tail) break; // full: drop newest; the detector tolerates gaps
-            ring_[head] = in[i];
-            head = next;
+        size_t room = (tail + kRingSize - head - 1) % kRingSize;
+        const auto put = [&](float v) {
+            ring_[head] = v;
+            head = (head + 1) % kRingSize;
+            --room;
+        };
+        // Frames that did not fit are replaced by silence once there is room again,
+        // so a frame's position in the ring always says when it was captured.
+        while (gap_ > 0 && room > 0) {
+            put(0.0f);
+            --gap_;
+        }
+        int32_t kept = 0;
+        while (gap_ == 0 && kept < numFrames && room > 0) put(in[kept++]);
+        if (kept < numFrames) {
+            gap_ += numFrames - kept;
+            lost_.fetch_add(numFrames - kept, std::memory_order_relaxed);
         }
         head_.store(head, std::memory_order_release);
+
+        delivered_ += numFrames;
+        if (delivered_ - stampedAt_ >= kSampleRate / 10) stamp(stream);
         return oboe::DataCallbackResult::Continue;
+    }
+
+    // The stream is gone for good: a headset was plugged in, or the system took the microphone.
+    void onErrorAfterClose(oboe::AudioStream *, oboe::Result) override {
+        failed_.store(true, std::memory_order_release);
     }
 
     bool start() {
@@ -127,10 +156,20 @@ public:
                 ->setSampleRate(kSampleRate)
                 ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::Medium)
                 ->setInputPreset(oboe::InputPreset::Unprocessed) // no AGC/NS mangling the blast
-                ->setDataCallback(this);
+                ->setDataCallback(this)
+                ->setErrorCallback(this);
         if (builder.openStream(stream_) != oboe::Result::OK) return false;
         head_.store(0);
         tail_.store(0);
+        gap_ = 0;
+        delivered_ = 0;
+        stampedAt_ = 0;
+        lost_.store(0);
+        failed_.store(false);
+        {
+            std::lock_guard<std::mutex> lock(stampMutex_);
+            stampFrame_ = -1;
+        }
         return stream_->requestStart() == oboe::Result::OK;
     }
 
@@ -155,12 +194,48 @@ public:
         return n;
     }
 
+    // {frame, when it was captured (elapsedRealtimeNanos), frames lost, failed}; frame -1 = not known yet.
+    void status(int64_t out[4]) {
+        std::lock_guard<std::mutex> lock(stampMutex_);
+        out[0] = stampFrame_;
+        out[1] = stampNanos_;
+        out[2] = lost_.load(std::memory_order_relaxed);
+        out[3] = failed_.load(std::memory_order_acquire) ? 1 : 0;
+    }
+
 private:
+    // Notes when the newest delivered frame was captured. Runs in the audio callback, so it never waits.
+    void stamp(oboe::AudioStream *stream) {
+        auto ts = stream->getTimestamp(CLOCK_MONOTONIC);
+        if (!ts) return;
+        const int64_t framesAfter = stream->getFramesRead() - ts.value().position;
+        const int64_t captured = ts.value().timestamp + framesAfter * 1000000000LL / kSampleRate;
+        const int64_t now = nowNanos(CLOCK_MONOTONIC);
+        // Kotlin's clock (BOOTTIME) also counts deep sleep; the two differ by a constant while the app is awake.
+        const int64_t toBoot = nowNanos(CLOCK_BOOTTIME) - now;
+        std::unique_lock<std::mutex> lock(stampMutex_, std::try_to_lock);
+        if (!lock.owns_lock()) return;
+        stampFrame_ = delivered_;
+        stampNanos_ = std::min(captured, now) + toBoot;
+        stampedAt_ = delivered_;
+    }
+
     static constexpr size_t kRingSize = kSampleRate * 4; // 4 s of headroom
     float ring_[kRingSize]{};
     std::atomic<size_t> head_{0};
     std::atomic<size_t> tail_{0};
     std::shared_ptr<oboe::AudioStream> stream_;
+
+    // Touched only by the audio callback while the stream runs.
+    int64_t gap_ = 0;
+    int64_t delivered_ = 0;
+    int64_t stampedAt_ = 0;
+
+    std::atomic<int64_t> lost_{0};
+    std::atomic<bool> failed_{false};
+    std::mutex stampMutex_;
+    int64_t stampFrame_ = -1;
+    int64_t stampNanos_ = 0;
 };
 
 TonePlayer gPlayer;
@@ -206,6 +281,15 @@ Java_com_proshottimer_audio_OboeAudioEngine_nativeReadCaptured(JNIEnv *env, jobj
     const int32_t n = gRecorder.read(buf, maxFrames);
     env->ReleaseFloatArrayElements(out, buf, 0);
     return n;
+}
+
+JNIEXPORT void JNICALL
+Java_com_proshottimer_audio_OboeAudioEngine_nativeCaptureStatus(JNIEnv *env, jobject, jlongArray out) {
+    int64_t status[4];
+    gRecorder.status(status);
+    jlong values[4];
+    for (int i = 0; i < 4; ++i) values[i] = static_cast<jlong>(status[i]);
+    env->SetLongArrayRegion(out, 0, 4, values);
 }
 
 JNIEXPORT jint JNICALL

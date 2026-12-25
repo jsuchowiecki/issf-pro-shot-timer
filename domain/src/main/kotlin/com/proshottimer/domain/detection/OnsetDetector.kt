@@ -64,99 +64,101 @@ data class DetectorConfig(
 }
 
 /**
- * Streaming energy-based onset detector. Pure Kotlin, fed by the platform audio
- * capture in arbitrary-size chunks; unit-tested with synthetic waveforms.
+ * One sudden loud sound: a shot, or something that sounds like one.
  *
- * Pipeline: first-order high-pass -> 5 ms RMS frames -> rising-edge crossing of
- * an adaptive threshold -> refractory period. The threshold is the calibrated
- * static threshold or an EMA-tracked ambient floor, whichever is higher, so a
- * range that gets noisier mid-session does not turn into a stream of false
- * positives.
+ * @property timeMs start of the sound, on whichever timeline the owner uses.
+ * @property level RMS over the first [OnsetDetector.LEVEL_MS], 0..1 of full scale. It keeps
+ *   growing with loudness after the microphone clips, because a louder blast also stays
+ *   loud for longer, so it can still tell the shooter's own shot from the next lane.
+ * @property overThreshold loudest frame divided by the threshold it had to pass (1 = only just heard).
+ */
+data class Onset(val timeMs: Long, val level: Float, val overThreshold: Float)
+
+/**
+ * Streaming onset detector. Pure Kotlin, fed by the platform audio capture in
+ * chunks of any size; tested with synthetic waveforms.
+ *
+ * A sound is reported when a 5 ms frame is both
+ *  1. louder than the threshold (see [Sensitivity], over the tracked noise floor), and
+ *  2. at least [MIN_RISE] times louder than the 20 ms before it.
+ *
+ * The second test is what separates a shot from noise that is merely loud. It
+ * also lets the next shot be heard while the echo of the previous one, or a
+ * noisy room, is still above the threshold.
+ *
+ * The detector reports every such sound, echoes and cue tones included. Which
+ * of them are shots depends on their neighbours and on the schedule, and is
+ * decided by [ShotSelector].
  */
 class OnsetDetector(private val config: DetectorConfig) {
 
-    private val frameSize = (config.sampleRateHz * config.frameMs) / 1000
-    private val refractorySamples = (config.sampleRateHz.toLong() * config.refractoryMs) / 1000
+    private val energy = FrameEnergy(config.sampleRateHz, config.frameMs, config.highPassHz)
+    private val noise = NoiseFloorTracker(config.noiseFloorRms, config.frameMs)
+    private val levelFrames = LEVEL_MS / config.frameMs
 
-    // High-pass state (y[n] = a * (y[n-1] + x[n] - x[n-1]))
-    private val hpA = run {
-        val rc = 1.0f / (2.0f * Math.PI.toFloat() * config.highPassHz)
-        val dt = 1.0f / config.sampleRateHz
-        rc / (rc + dt)
-    }
-    private var hpPrevX = 0f
-    private var hpPrevY = 0f
+    private val before = FloatArray(BEFORE_MS / config.frameMs)
+    private var framesSeen = 0L
 
-    // Frame accumulation
-    private val frame = FloatArray(frameSize)
-    private var frameFill = 0
-    private var samplesConsumed = 0L
+    // The onset being measured, if any.
+    private var startFrame = -1L
+    private var measuredFrames = 0
+    private var measuredEnergy = 0.0
+    private var loudestFrame = 0f
+    private var thresholdAtStart = 0f
 
-    // Detection state. lastOnsetSample starts one refractory period in the past
-    // (not Long.MIN_VALUE - the subtraction below would overflow).
-    private var prevFrameAbove = false
-    private var lastOnsetSample = -refractorySamples
-    private var emaNoiseRms = config.noiseFloorRms
-
-    /** Current effective threshold (RMS units); exposed for the level-meter UI. */
-    var effectiveThreshold: Float = Sensitivity.threshold(config.sensitivity, config.noiseFloorRms, config.dryFire)
-        private set
-
-    /**
-     * Feeds a chunk of mono float samples; returns onset times in ms from the
-     * start of the stream (frame-start resolution, +/- frameMs).
-     */
-    fun process(samples: FloatArray): List<Long> {
-        val onsets = mutableListOf<Long>()
-        for (x in samples) {
-            val y = hpA * (hpPrevY + x - hpPrevX)
-            hpPrevX = x
-            hpPrevY = y
-            frame[frameFill++] = y
-            samplesConsumed++
-            if (frameFill == frameSize) {
-                processFrame(samplesConsumed - frameSize)?.let { onsets += it }
-                frameFill = 0
-            }
-        }
+    /** Feeds mono samples; returns the sounds whose measurement completed, timed from the start of the stream. */
+    fun process(samples: FloatArray): List<Onset> {
+        val onsets = mutableListOf<Onset>()
+        energy.process(samples) { rms -> onFrame(rms)?.let { onsets += it } }
         return onsets
     }
 
-    private fun processFrame(frameStartSample: Long): Long? {
-        var sum = 0.0
-        for (v in frame) sum += v * v
-        val rms = sqrt(sum / frameSize).toFloat()
-
-        effectiveThreshold = Sensitivity.threshold(
-            config.sensitivity,
-            maxOf(config.noiseFloorRms, emaNoiseRms),
-            config.dryFire,
-        )
-
-        val above = rms > effectiveThreshold
-        var onset: Long? = null
-        if (above && !prevFrameAbove && frameStartSample - lastOnsetSample >= refractorySamples) {
-            lastOnsetSample = frameStartSample
-            onset = frameStartSample * 1000 / config.sampleRateHz
+    private fun onFrame(rms: Float): Onset? {
+        val frame = framesSeen++
+        var done: Onset? = null
+        if (startFrame < 0) {
+            val threshold = Sensitivity.threshold(config.sensitivity, noise.floor, config.dryFire)
+            val preceding = before.average().toFloat()
+            if (frame >= before.size && rms > threshold && rms > MIN_RISE * preceding) {
+                startFrame = frame
+                measuredFrames = 0
+                measuredEnergy = 0.0
+                loudestFrame = 0f
+                thresholdAtStart = threshold
+            }
         }
-        if (!above) {
-            // Slow ambient tracking; only quiet frames feed it so a shot doesn't raise the floor.
-            emaNoiseRms += NOISE_EMA_ALPHA * (rms - emaNoiseRms)
+        if (startFrame >= 0) {
+            measuredFrames++
+            measuredEnergy += rms.toDouble() * rms
+            loudestFrame = maxOf(loudestFrame, rms)
+            if (measuredFrames == levelFrames) {
+                done = Onset(
+                    timeMs = startFrame * config.frameMs,
+                    level = sqrt(measuredEnergy / levelFrames).toFloat(),
+                    overThreshold = loudestFrame / thresholdAtStart,
+                )
+                startFrame = -1
+            }
         }
-        prevFrameAbove = above
-        return onset
+        before[(frame % before.size).toInt()] = rms
+        noise.add(rms)
+        return done
     }
 
     fun reset() {
-        hpPrevX = 0f; hpPrevY = 0f
-        frameFill = 0
-        samplesConsumed = 0
-        prevFrameAbove = false
-        lastOnsetSample = -refractorySamples
-        emaNoiseRms = config.noiseFloorRms
+        energy.reset()
+        noise.reset()
+        before.fill(0f)
+        framesSeen = 0
+        startFrame = -1
     }
 
-    private companion object {
-        const val NOISE_EMA_ALPHA = 0.02f
+    companion object {
+        /** A sound is measured for this long, so it is reported this much after it starts. */
+        const val LEVEL_MS = 40
+        private const val BEFORE_MS = 20
+
+        /** Steady noise varies by a few percent from frame to frame; speech swells over tens of ms. */
+        const val MIN_RISE = 2.0f
     }
 }

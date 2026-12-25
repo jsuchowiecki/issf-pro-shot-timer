@@ -3,6 +3,7 @@ package com.proshottimer.service
 import android.os.SystemClock
 import com.proshottimer.domain.engine.Cue
 import com.proshottimer.domain.engine.CueSchedule
+import com.proshottimer.domain.engine.SessionClock
 import com.proshottimer.domain.engine.WindowInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -61,7 +62,7 @@ sealed class PlayerEvent {
 /**
  * Plays a [CueSchedule] against the monotonic clock.
  *
- * Timing model: `sessionMs = (now - startNanos)/1e6 - pausedTotalMs`. Cues fire
+ * Timing model: `sessionMs = (now - startNanos)/1e6 - waiting time` ([SessionClock]). Cues fire
  * when sessionMs reaches their offset. Audio/haptics fire from the same instant
  * as the visual state change; nothing here ever moves a window boundary
  * (Bluetooth latency compensation happens by LEADING the audio, never by
@@ -91,7 +92,7 @@ class SessionPlayer(
 
     private var job: Job? = null
     private var startNanos = 0L
-    private var pausedTotalMs = 0L
+    private val timeline = SessionClock()
     private var pauseStartedNanos = 0L
     private var cueIndex = 0
     private var awaitingReview = false
@@ -105,18 +106,16 @@ class SessionPlayer(
     var openWindow: WindowInfo? = null
         private set
 
-    private fun sessionNowMs(): Long =
-        (clock.nowNanos() - startNanos) / 1_000_000 - pausedTotalMs
+    private fun sessionNowMs(): Long = timeline.now(realElapsedMs())
 
-    /** Wall-running ms since start() - the audio capture stream's timebase. */
+    /** Real ms since start(), waiting included. */
     fun realElapsedMs(): Long = (clock.nowNanos() - startNanos) / 1_000_000
 
-    /**
-     * Maps capture-stream time to schedule time. Uses the CURRENT paused total,
-     * which is exact for any onset outside a pause (and onsets during a pause
-     * are not part of any window by definition).
-     */
-    fun toSessionMs(realMs: Long): Long = realMs - pausedTotalMs
+    /** [realElapsedMs] for a moment given on the monotonic clock, such as an audio timestamp. */
+    fun realMsAt(nanos: Long): Double = (nanos - startNanos) / 1e6
+
+    /** Schedule time of a sound made at [realMs], or null if the timeline was waiting for the shooter then. */
+    fun toSessionMs(realMs: Long): Long? = timeline.sessionTimeOf(realMs)
 
     fun start() {
         if (job != null) return
@@ -167,6 +166,7 @@ class SessionPlayer(
                 // The timeline parks here until beginSeries(); the wait is then
                 // subtracted, so arming never shifts a window boundary.
                 awaitingArm = true
+                timeline.startWaiting(realElapsedMs())
                 setPhase(RangePhase.ARMED)
             }
             is Cue.LoadStart -> setPhase(RangePhase.LOAD)
@@ -190,6 +190,7 @@ class SessionPlayer(
             }
             is Cue.SeriesComplete -> {
                 awaitingReview = true
+                timeline.startWaiting(realElapsedMs())
                 setPhase(RangePhase.REVIEW)
                 _events.tryEmit(PlayerEvent.SeriesFinished(cue.series, schedule.windowsForSeries(cue.series)))
             }
@@ -228,36 +229,46 @@ class SessionPlayer(
      */
     fun continueAfterReview() {
         if (!awaitingReview) return
-        pausedTotalMs += parkedOvershootMs()
+        endWait()
         awaitingReview = false
     }
 
     /**
      * The shooter is on the line and ready: release the series that is parked
      * in [RangePhase.ARMED]. Same compensation as [continueAfterReview] - the
-     * time spent armed is absorbed into [pausedTotalMs], so the load/ready/window
+     * time spent armed is taken out of the session clock, so the load/ready/window
      * offsets that follow are measured from this instant.
      */
     fun beginSeries() {
         if (!awaitingArm) return
-        pausedTotalMs += parkedOvershootMs()
+        endWait()
         awaitingArm = false
     }
 
-    /** Real time spent parked past the cue that triggered the park. */
-    private fun parkedOvershootMs(): Long =
-        (sessionNowMs() - (schedule.cues.getOrNull(cueIndex - 1)?.atMs ?: 0)).coerceAtLeast(0)
+    /** Takes the time spent parked past the cue that triggered the park out of the session clock. */
+    private fun endWait() {
+        val realMs = realElapsedMs()
+        val parkedForMs = (timeline.now(realMs) - (schedule.cues.getOrNull(cueIndex - 1)?.atMs ?: 0)).coerceAtLeast(0)
+        timeline.run(realMs, timeline.offsetMs + parkedForMs)
+    }
 
     fun pause() {
         val current = _state.value.phase
         if (current == RangePhase.PAUSED || current == RangePhase.DONE) return
         pauseStartedNanos = clock.nowNanos()
+        timeline.startWaiting(realElapsedMs())
         _state.value = _state.value.copy(phase = RangePhase.PAUSED, pausedFrom = current)
     }
 
     fun resume() {
         if (_state.value.phase != RangePhase.PAUSED) return
-        pausedTotalMs += (clock.nowNanos() - pauseStartedNanos) / 1_000_000
+        val offsetMs = timeline.offsetMs + (clock.nowNanos() - pauseStartedNanos) / 1_000_000
+        // Paused while waiting for START or in review: that wait goes on.
+        if (awaitingArm || awaitingReview) {
+            timeline.shift(realElapsedMs(), offsetMs)
+        } else {
+            timeline.run(realElapsedMs(), offsetMs)
+        }
         _state.value = _state.value.copy(phase = _state.value.pausedFrom ?: RangePhase.READY, pausedFrom = null)
     }
 
@@ -277,12 +288,13 @@ class SessionPlayer(
     private fun skipPhase() {
         val next = schedule.cues.getOrNull(cueIndex) ?: return
         val remaining = next.atMs - sessionNowMs()
-        if (remaining > 0) pausedTotalMs -= remaining
+        if (remaining > 0) timeline.shift(realElapsedMs(), timeline.offsetMs - remaining)
     }
 
     fun abort(reasonKey: String) {
         job?.cancel()
         job = null
+        timeline.startWaiting(realElapsedMs())
         setPhase(RangePhase.ABORTED)
         _events.tryEmit(PlayerEvent.Aborted(reasonKey))
     }
@@ -306,7 +318,8 @@ class SessionPlayer(
         awaitingArm = false
         cueIndex = startCue
         // Rewind the session clock to the series start; the arm wait that follows is absorbed as usual.
-        pausedTotalMs = realElapsedMs() - startAtMs
+        val realMs = realElapsedMs()
+        timeline.run(realMs, realMs - startAtMs)
         job = scope.launch { runLoop() }
         return startAtMs
     }

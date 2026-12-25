@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.util.Log
@@ -19,6 +20,14 @@ import kotlin.math.sin
  * authoritative signal.
  */
 interface AudioEngine {
+    /**
+     * @property frame a position in the captured audio, counted from [startCapture], or -1 when unknown.
+     * @property atNanos when that frame was captured, on the clock of SystemClock.elapsedRealtimeNanos().
+     * @property lostFrames frames dropped because they were not read in time; silence takes their place.
+     * @property failed the stream is gone (another device was plugged in, the microphone was taken away).
+     */
+    class CaptureStatus(val frame: Long, val atNanos: Long, val lostFrames: Long, val failed: Boolean)
+
     val sampleRate: Int
     fun openOutput(): Boolean
     fun closeOutput()
@@ -30,6 +39,7 @@ interface AudioEngine {
     fun stopCapture()
     /** Drains captured mono float frames; returns count written into [out]. */
     fun readCaptured(out: FloatArray): Int
+    fun captureStatus(): CaptureStatus
 
     companion object {
         /** Loads the Oboe engine, falling back to the Java engine. */
@@ -53,6 +63,11 @@ class OboeAudioEngine : AudioEngine {
     override fun startCapture() = nativeStartCapture()
     override fun stopCapture() = nativeStopCapture()
     override fun readCaptured(out: FloatArray) = nativeReadCaptured(out, out.size)
+    override fun captureStatus(): AudioEngine.CaptureStatus {
+        val s = LongArray(4)
+        nativeCaptureStatus(s)
+        return AudioEngine.CaptureStatus(frame = s[0], atNanos = s[1], lostFrames = s[2], failed = s[3] != 0L)
+    }
 
     private external fun nativeOpenOutput(): Boolean
     private external fun nativeCloseOutput()
@@ -61,6 +76,7 @@ class OboeAudioEngine : AudioEngine {
     private external fun nativeStartCapture(): Boolean
     private external fun nativeStopCapture()
     private external fun nativeReadCaptured(out: FloatArray, maxFrames: Int): Int
+    private external fun nativeCaptureStatus(out: LongArray)
     private external fun nativeSampleRate(): Int
 }
 
@@ -68,6 +84,9 @@ class OboeAudioEngine : AudioEngine {
 class JavaAudioEngine : AudioEngine {
     override val sampleRate = 48_000
     private var record: AudioRecord? = null
+    private val timestamp = AudioTimestamp()
+    @Volatile
+    private var failed = false
 
     override fun openOutput() = true
     override fun closeOutput() {}
@@ -132,6 +151,7 @@ class JavaAudioEngine : AudioEngine {
                 .build()
             r.startRecording()
             record = r
+            failed = false
             r.recordingState == AudioRecord.RECORDSTATE_RECORDING
         } catch (e: Exception) {
             Log.w("AudioEngine", "Capture unavailable", e)
@@ -147,7 +167,18 @@ class JavaAudioEngine : AudioEngine {
     override fun readCaptured(out: FloatArray): Int {
         val r = record ?: return 0
         val n = r.read(out, 0, out.size, AudioRecord.READ_NON_BLOCKING)
+        if (n < 0) failed = true
         return if (n > 0) n else 0
+    }
+
+    override fun captureStatus(): AudioEngine.CaptureStatus {
+        val known = record?.getTimestamp(timestamp, AudioTimestamp.TIMEBASE_BOOTTIME) == AudioRecord.SUCCESS
+        return AudioEngine.CaptureStatus(
+            frame = if (known) timestamp.framePosition else -1,
+            atNanos = timestamp.nanoTime,
+            lostFrames = 0,
+            failed = failed,
+        )
     }
 }
 

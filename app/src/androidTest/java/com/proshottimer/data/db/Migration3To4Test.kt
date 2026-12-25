@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
  * v3 database is built from the DDL a real v3 install holds (taken from a phone
  * running the 0.1.0 build), filled with rows, and opened through Room with the
  * production migration. Room's own schema validation then fails the open if the
- * migrated tables differ from the v4 entities, defaults included.
+ * migrated tables differ from the current entities, defaults included.
  */
 @RunWith(AndroidJUnit4::class)
 class Migration3To4Test {
@@ -55,7 +55,7 @@ class Migration3To4Test {
 
     @Test
     fun upgradeKeepsHistoryAndRenamesThePrecisionKind() = runBlocking {
-        // When: Room opens the v3 file with the v3 to v4 migration
+        // When: Room opens the v3 file with the production migrations
         val room = openMigrated()
 
         // Then: every row survives and the old precision name is gone
@@ -78,7 +78,7 @@ class Migration3To4Test {
 
     @Test
     fun upgradeKeepsTunedSettingsAndAddsTheNewDefaults() = runBlocking {
-        // When: Room opens the v3 file with the v3 to v4 migration
+        // When: Room opens the v3 file with the production migrations
         val room = openMigrated()
 
         // Then: values the shooter set are untouched
@@ -100,7 +100,7 @@ class Migration3To4Test {
 
     private fun openMigrated(): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, TEST_DB)
-            .addMigrations(AppDatabase.MIGRATION_3_4)
+            .addMigrations(AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
             .build()
             .also { it.openHelper.writableDatabase } // runs the migration and Room's schema validation
 
