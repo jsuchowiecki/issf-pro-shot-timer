@@ -65,10 +65,18 @@ data class ScopeParam(
     }
 }
 
-/** Rebuilds the SeriesSpec a stored series was fired under. */
+/**
+ * Rebuilds the SeriesSpec a stored series was fired under. Where the kind fixes the
+ * window, [windowMs] is not looked at: earlier versions stored the time a window was
+ * really open, which is shorter when the shooter ended it with Advance.
+ */
 fun specForKind(kind: SeriesKind, windowMs: Long, expectedShots: Int): SeriesSpec = when (kind) {
-    SeriesKind.RFPM_8, SeriesKind.RFPM_6, SeriesKind.RFPM_4 -> SeriesSpec.rfpm(windowMs)
-    SeriesKind.STP_150, SeriesKind.STP_20, SeriesKind.STP_10 -> SeriesSpec.stp(windowMs)
+    SeriesKind.RFPM_8 -> SeriesSpec.rfpm(IssfRules.RFPM_WINDOW_8_MS)
+    SeriesKind.RFPM_6 -> SeriesSpec.rfpm(IssfRules.RFPM_WINDOW_6_MS)
+    SeriesKind.RFPM_4 -> SeriesSpec.rfpm(IssfRules.RFPM_WINDOW_4_MS)
+    SeriesKind.STP_150 -> SeriesSpec.stp(IssfRules.STP_WINDOW_150_MS)
+    SeriesKind.STP_20 -> SeriesSpec.stp(IssfRules.STP_WINDOW_20_MS)
+    SeriesKind.STP_10 -> SeriesSpec.stp(IssfRules.STP_WINDOW_10_MS)
     // The stored length, not today's rule: a 2023-era 300 s series replays as 300 s.
     SeriesKind.PRECISION -> SeriesSpec.precision(windowMs)
     SeriesKind.DUEL -> SeriesSpec.duel()
@@ -106,6 +114,9 @@ data class CorrectedShot(
 /** One sound as detected, never edited. [confidence] is null when the app itself set the sound aside. */
 data class RawOnset(val offsetMs: Long, val level: Float, val confidence: Float?)
 
+/** The drill Home offers to repeat, with its result in the session it was last fired in. */
+data class LastDrill(val param: ScopeParam, val reactionMs: Double?, val shotsInWindow: Int, val shotsExpected: Int)
+
 class TrainingRepository(private val db: AppDatabase) {
 
     suspend fun startSession(nowEpochMs: Long): Long =
@@ -136,6 +147,8 @@ class TrainingRepository(private val db: AppDatabase) {
         scopeLabel: String,
         repIndex: Int,
         repCount: Int,
+        /** The window as planned; how long it was really open is in [windows] and [actualElapsedMs]. */
+        windowDurationMs: Long,
         windows: List<WindowInfo>,
         rawOnsets: List<RawOnset>,
         corrected: List<CorrectedShot>,
@@ -155,7 +168,7 @@ class TrainingRepository(private val db: AppDatabase) {
                 scopeLabel = scopeLabel,
                 repIndex = repIndex,
                 repCount = repCount,
-                windowDurationMs = windows.first().nominalDurationMs,
+                windowDurationMs = windowDurationMs,
                 windowsPacked = WindowsCodec.pack(windows, zero),
                 actualElapsedMs = actualElapsedMs,
                 expectedShots = windows.sumOf { it.expectedShots },
@@ -207,15 +220,30 @@ class TrainingRepository(private val db: AppDatabase) {
      * Statistics are always REBUILT from corrected shots via the same domain
      * analyzer that produced the on-the-spot feedback - one code path, no drift.
      */
-    suspend fun statsPoints(): List<SeriesStatsPoint> =
-        db.series().allMatchSeries().map { s ->
-            val kind = SeriesKind.fromName(s.seriesKind)
-            val spec = specForKind(kind, s.windowDurationMs, s.expectedShots)
-            val windows = WindowsCodec.unpack(s.windowsPacked)
-            val shots = db.series().shots(s.id, corrected = true).map { it.offsetMs }
-            val analysis = SeriesAnalyzer.analyze(spec, windows, shots)
-            Statistics.point(s.recordedAtEpochMs, kind, s.windowDurationMs, analysis)
-        }
+    suspend fun statsPoints(): List<SeriesStatsPoint> = db.series().allMatchSeries().map { statsPoint(it) }
+
+    private suspend fun statsPoint(s: SeriesResultEntity): SeriesStatsPoint {
+        val kind = SeriesKind.fromName(s.seriesKind)
+        val spec = specForKind(kind, s.windowDurationMs, s.expectedShots)
+        val windows = WindowsCodec.unpack(s.windowsPacked)
+        val shots = db.series().shots(s.id, corrected = true).map { it.offsetMs }
+        val analysis = SeriesAnalyzer.analyze(spec, windows, shots)
+        return Statistics.point(s.recordedAtEpochMs, kind, spec.windowMs, analysis, s.sessionId)
+    }
+
+    /** What was fired last and how it went, or null before the first saved series. */
+    fun lastDrill(): Flow<LastDrill?> = db.series().latest().map { latest ->
+        latest ?: return@map null
+        // Rows from before scope codes, or from a newer app, can't be repeated; Home then offers its default.
+        val param = runCatching { ScopeParam.decode(latest.scopeLabel) }.getOrNull() ?: return@map null
+        val points = db.series().ofDrill(latest.sessionId, latest.scopeLabel).map { statsPoint(it) }
+        LastDrill(
+            param,
+            reactionMs = Statistics.aggregate(points).avgReactionMs,
+            shotsInWindow = points.sumOf { it.inWindowOfExpected },
+            shotsExpected = points.sumOf { it.expectedShots },
+        )
+    }
 }
 
 /* --------------------------------------------------------------- settings -- */

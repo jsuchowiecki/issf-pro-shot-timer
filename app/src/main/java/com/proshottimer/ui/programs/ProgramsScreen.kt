@@ -2,24 +2,21 @@ package com.proshottimer.ui.programs
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,7 +27,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.proshottimer.R
 import com.proshottimer.data.db.ProgramEntity
@@ -41,7 +37,17 @@ import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.model.TrainingScope
 import com.proshottimer.ui.Routes
 import com.proshottimer.ui.appContainer
+import com.proshottimer.ui.common.Choice
+import com.proshottimer.ui.common.IconAction
+import com.proshottimer.ui.common.ListRow
+import com.proshottimer.ui.common.PrimaryButton
+import com.proshottimer.ui.common.ScreenTitle
+import com.proshottimer.ui.common.SecondaryButton
+import com.proshottimer.ui.common.SectionTitle
+import com.proshottimer.ui.common.drillTitle
 import com.proshottimer.ui.common.scopeLabel
+import com.proshottimer.ui.theme.Ink
+import com.proshottimer.ui.theme.Space
 import kotlinx.coroutines.launch
 
 @Composable
@@ -50,12 +56,9 @@ fun ProgramsScreen(nav: NavHostController) {
     val programs by remember { container.programs.all() }.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
 
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(stringResource(R.string.programs_title), style = MaterialTheme.typography.headlineMedium)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        ScreenTitle(stringResource(R.string.programs_title), onBack = { nav.popBackStack() })
+        LazyColumn(Modifier.weight(1f)) {
             items(programs, key = { it.id }) { program ->
                 ProgramRow(
                     program = program,
@@ -66,28 +69,22 @@ fun ProgramsScreen(nav: NavHostController) {
                 )
             }
         }
-        Button(
+        PrimaryButton(
+            stringResource(R.string.programs_new),
             onClick = { nav.navigate(Routes.PROGRAM_BUILDER) },
-            modifier = Modifier.fillMaxWidth().height(64.dp),
-        ) { Text(stringResource(R.string.programs_new)) }
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m),
+        )
     }
 }
 
 @Composable
 private fun ProgramRow(program: ProgramEntity, onRun: () -> Unit, onDelete: (() -> Unit)?) {
-    Card(onClick = onRun, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(programDisplayName(program), style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text(stringResource(R.string.programs_delete)) }
-                }
-                TextButton(onClick = onRun) { Text(stringResource(R.string.programs_run)) }
-            }
+    ListRow(onClick = onRun) {
+        Text(programDisplayName(program), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        if (onDelete != null) {
+            IconAction(R.drawable.ic_close, stringResource(R.string.programs_delete), onClick = onDelete)
         }
+        Text(stringResource(R.string.programs_run), style = MaterialTheme.typography.headlineSmall, color = Ink.Dim)
     }
 }
 
@@ -113,6 +110,7 @@ private data class DraftBlock(val scope: ScopeParam, val restMs: Long = 60_000)
  * Deliberately minimal builder: pick event + series kind + reps per block,
  * reorder with up/down, remove, save. Nothing a block doesn't need (spec 12).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProgramBuilderScreen(nav: NavHostController) {
     val container = appContainer()
@@ -121,81 +119,91 @@ fun ProgramBuilderScreen(nav: NavHostController) {
     val blocks = remember { mutableStateListOf<DraftBlock>() }
     var pickerEvent by remember { mutableStateOf(IssfEvent.RFPM) }
 
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(stringResource(R.string.builder_title), style = MaterialTheme.typography.headlineMedium)
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text(stringResource(R.string.builder_name)) },
-            modifier = Modifier.fillMaxWidth(),
-        )
+    val untitled = stringResource(R.string.builder_untitled)
 
-        blocks.forEachIndexed { i, block ->
-            Card(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("${i + 1}. ${scopeLabel(block.scope)}", style = MaterialTheme.typography.bodyLarge)
-                    Row {
-                        TextButton(onClick = { if (i > 0) { blocks.add(i - 1, blocks.removeAt(i)) } }) { Text("↑") }
-                        TextButton(onClick = { if (i < blocks.lastIndex) { blocks.add(i + 1, blocks.removeAt(i)) } }) { Text("↓") }
-                        TextButton(onClick = { blocks.removeAt(i) }) { Text("✕") }
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        ScreenTitle(stringResource(R.string.builder_title), onBack = { nav.popBackStack() })
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = Space.l),
+            verticalArrangement = Arrangement.spacedBy(Space.m),
+        ) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.builder_name)) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.l),
+            )
+
+            Column {
+                blocks.forEachIndexed { i, block ->
+                    ListRow {
+                        Text(
+                            "${i + 1}. ${scopeLabel(block.scope)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Row {
+                            IconAction(R.drawable.ic_up, stringResource(R.string.builder_up, i + 1), enabled = i > 0) {
+                                blocks.add(i - 1, blocks.removeAt(i))
+                            }
+                            IconAction(
+                                R.drawable.ic_down, stringResource(R.string.builder_down, i + 1), enabled = i < blocks.lastIndex,
+                            ) { blocks.add(i + 1, blocks.removeAt(i)) }
+                            IconAction(R.drawable.ic_close, stringResource(R.string.builder_remove, i + 1)) { blocks.removeAt(i) }
+                        }
                     }
                 }
             }
-        }
 
-        Text(stringResource(R.string.builder_add_block), style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IssfEvent.entries.forEach { e ->
-                FilterChip(
-                    selected = pickerEvent == e,
-                    onClick = { pickerEvent = e },
-                    label = { Text(if (e == IssfEvent.DRY_FIRE) "DRY" else e.name) },
-                )
+            SectionTitle(stringResource(R.string.builder_add_block), Modifier.padding(horizontal = Space.l))
+            FlowRow(
+                Modifier.padding(horizontal = Space.l).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
+                verticalArrangement = Arrangement.spacedBy(Space.s),
+            ) {
+                IssfEvent.entries.forEach { e ->
+                    Choice(
+                        if (e == IssfEvent.DRY_FIRE) stringResource(R.string.kind_dry) else e.name,
+                        selected = pickerEvent == e,
+                        onClick = { pickerEvent = e },
+                    )
+                }
+            }
+            FlowRow(
+                Modifier.padding(horizontal = Space.l),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
+                verticalArrangement = Arrangement.spacedBy(Space.s),
+            ) {
+                blockChoicesFor(pickerEvent).forEach { block ->
+                    SecondaryButton("+ " + drillTitle(block), onClick = { blocks.add(DraftBlock(block)) })
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            blockChoicesFor(pickerEvent).forEach { (label, scopeParam) ->
-                OutlinedButton(onClick = { blocks.add(DraftBlock(scopeParam)) }) { Text(label) }
-            }
-        }
-
-        Button(
+        PrimaryButton(
+            stringResource(R.string.builder_save),
             onClick = {
                 scope.launch {
-                    container.programs.create(name.ifBlank { "Program" }, blocks.map { it.scope to it.restMs })
+                    container.programs.create(name.ifBlank { untitled }, blocks.map { it.scope to it.restMs })
                     nav.popBackStack()
                 }
             },
             enabled = blocks.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth().height(64.dp),
-        ) { Text(stringResource(R.string.builder_save)) }
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m),
+        )
     }
 }
 
-private fun blockChoicesFor(event: IssfEvent): List<Pair<String, ScopeParam>> = when (event) {
-    IssfEvent.RFPM -> listOf(
-        "8s x5" to ScopeParam(event, TrainingScope.IsolatedSeries(SeriesKind.RFPM_8, 5)),
-        "6s x5" to ScopeParam(event, TrainingScope.IsolatedSeries(SeriesKind.RFPM_6, 5)),
-        "4s x5" to ScopeParam(event, TrainingScope.IsolatedSeries(SeriesKind.RFPM_4, 5)),
-    )
-    IssfEvent.STP -> listOf(
-        "150s x2" to ScopeParam(event, TrainingScope.IsolatedSeries(SeriesKind.STP_150, 2)),
-        "20s x4" to ScopeParam(event, TrainingScope.IsolatedSeries(SeriesKind.STP_20, 4)),
-        "10s x4" to ScopeParam(event, TrainingScope.IsolatedSeries(SeriesKind.STP_10, 4)),
-    )
-    IssfEvent.CFP, IssfEvent.SP -> listOf(
-        "Precision x3" to ScopeParam(event, TrainingScope.IsolatedSeries(SeriesKind.PRECISION, 3)),
-        "Duel x6" to ScopeParam(event, TrainingScope.IsolatedSeries(SeriesKind.DUEL, 6)),
-    )
-    IssfEvent.DRY_FIRE -> listOf(
-        "3s x10" to ScopeParam(event, TrainingScope.DryFire(IssfRules.DUEL_FACE_MS, 10)),
-        "4s x10" to ScopeParam(event, TrainingScope.DryFire(IssfRules.RFPM_WINDOW_4_MS, 10)),
-        "8s x10" to ScopeParam(event, TrainingScope.DryFire(IssfRules.RFPM_WINDOW_8_MS, 10)),
-    )
+private fun blockChoicesFor(event: IssfEvent): List<ScopeParam> {
+    fun series(kind: SeriesKind, reps: Int) = ScopeParam(event, TrainingScope.IsolatedSeries(kind, reps))
+    fun dry(windowMs: Long) = ScopeParam(event, TrainingScope.DryFire(windowMs, 10))
+    return when (event) {
+        IssfEvent.RFPM -> listOf(series(SeriesKind.RFPM_8, 5), series(SeriesKind.RFPM_6, 5), series(SeriesKind.RFPM_4, 5))
+        IssfEvent.STP -> listOf(series(SeriesKind.STP_150, 2), series(SeriesKind.STP_20, 4), series(SeriesKind.STP_10, 4))
+        IssfEvent.CFP, IssfEvent.SP -> listOf(series(SeriesKind.PRECISION, 3), series(SeriesKind.DUEL, 6))
+        IssfEvent.DRY_FIRE -> listOf(
+            dry(IssfRules.DUEL_FACE_MS), dry(IssfRules.RFPM_WINDOW_4_MS), dry(IssfRules.RFPM_WINDOW_8_MS),
+        )
+    }
 }
