@@ -27,10 +27,20 @@ interface MonotonicClock {
 
 /** Secondary cue channels. The visual state (in [RangeState]) is primary. */
 interface CueSink {
+    /** The tone for a window opening or closing. May come ahead of the boundary, see [SessionPlayer]. */
+    fun onTone(tone: WindowTone)
+    /** Exactly at the boundary, like the screen. */
     fun onWindowOpen()
     fun onWindowClose()
+    /** Red before a later exposure of the same series. */
     fun onPrep()
+    fun onCommand(command: RangeCommand)
 }
+
+enum class WindowTone { OPEN, CLOSE }
+
+/** What the range officer says; one ATTENTION covers a whole duel series. */
+enum class RangeCommand { LOAD, ATTENTION, UNLOAD }
 
 enum class RangePhase { IDLE, ARMED, LOAD, READY, OPEN, TAIL, REST, REVIEW, PAUSED, DONE, ABORTED }
 
@@ -77,8 +87,8 @@ class SessionPlayer(
     private val scope: CoroutineScope,
     private val cueSink: CueSink,
     private val clock: MonotonicClock = MonotonicClock.System,
-    /** Fire audio this many ms early to offset a measured Bluetooth sink delay. */
-    private val audioLeadMs: Long = 0,
+    /** Send window tones this many ms early. Asked every time: headphones come and go during a session. */
+    private val audioLeadMs: () -> Long = { 0 },
 ) {
     @Volatile
     var schedule: CueSchedule = initialSchedule
@@ -95,6 +105,9 @@ class SessionPlayer(
     private val timeline = SessionClock()
     private var pauseStartedNanos = 0L
     private var cueIndex = 0
+
+    /** The cue whose tone has already been sent ahead of time. */
+    private var tonedCue = -1
     private var awaitingReview = false
     private var awaitingArm = false
 
@@ -133,20 +146,30 @@ class SessionPlayer(
             val next = schedule.cues[cueIndex]
             val waitMs = next.atMs - sessionNowMs()
             if (waitMs > 0) {
-                // Fire audio slightly early on laggy Bluetooth sinks. The visual
-                // boundary itself is never moved.
-                if (audioLeadMs > 0 && next.cue is Cue.WindowOpen && waitMs > audioLeadMs) {
-                    delay(waitMs - audioLeadMs)
-                    if (_state.value.phase != RangePhase.PAUSED && !awaitingReview) cueSink.onWindowOpen()
-                    continue // re-enter loop; remaining wait handled next pass
-                }
-                delay(minOf(waitMs, 50))
+                // Slow Bluetooth headphones get the tone early, so that it is
+                // heard on the boundary. The boundary itself never moves.
+                val untilToneMs = if (toneOf(next.cue) == null) waitMs else waitMs - audioLeadMs()
+                if (untilToneMs <= 0) sendTone(next.cue)
+                delay(minOf(waitMs, if (untilToneMs > 0) untilToneMs else waitMs, 50))
                 updateCountdown()
                 continue
             }
             dispatch(next.cue)
             cueIndex++
         }
+    }
+
+    private fun toneOf(cue: Cue): WindowTone? = when (cue) {
+        is Cue.WindowOpen -> WindowTone.OPEN
+        is Cue.WindowClose -> WindowTone.CLOSE
+        else -> null
+    }
+
+    /** Plays the tone of the cue at [cueIndex] unless it has been sent already. */
+    private fun sendTone(cue: Cue) {
+        if (tonedCue == cueIndex) return
+        tonedCue = cueIndex
+        toneOf(cue)?.let(cueSink::onTone)
     }
 
     private fun dispatch(cue: Cue) {
@@ -169,20 +192,25 @@ class SessionPlayer(
                 timeline.startWaiting(realElapsedMs())
                 setPhase(RangePhase.ARMED)
             }
-            is Cue.LoadStart -> setPhase(RangePhase.LOAD)
+            is Cue.LoadStart -> {
+                setPhase(RangePhase.LOAD)
+                cueSink.onCommand(RangeCommand.LOAD)
+            }
             is Cue.Attention -> {
                 _state.value = _state.value.copy(exposureIndex = cue.exposure, readyPosition = cue.readyPosition)
                 setPhase(RangePhase.READY)
-                cueSink.onPrep()
+                if (cue.exposure == 0) cueSink.onCommand(RangeCommand.ATTENTION) else cueSink.onPrep()
             }
             is Cue.WindowOpen -> {
                 openWindow = schedule.windows.first { it.series == cue.series && it.exposure == cue.exposure }
                 _state.value = _state.value.copy(exposureIndex = cue.exposure, expectedShots = cue.expectedShots)
                 setPhase(RangePhase.OPEN)
-                if (audioLeadMs == 0L) cueSink.onWindowOpen()
+                sendTone(cue)
+                cueSink.onWindowOpen()
             }
             is Cue.WindowClose -> {
                 setPhase(RangePhase.TAIL)
+                sendTone(cue)
                 cueSink.onWindowClose()
             }
             is Cue.AfterWindowEnd -> {
@@ -193,6 +221,8 @@ class SessionPlayer(
                 timeline.startWaiting(realElapsedMs())
                 setPhase(RangePhase.REVIEW)
                 _events.tryEmit(PlayerEvent.SeriesFinished(cue.series, schedule.windowsForSeries(cue.series)))
+                // Only now: the microphone still listens for late shots until here.
+                cueSink.onCommand(RangeCommand.UNLOAD)
             }
             is Cue.InterSeriesRest -> {
                 // During the rest the shooter is preparing for the NEXT series;
@@ -317,6 +347,7 @@ class SessionPlayer(
         awaitingReview = false
         awaitingArm = false
         cueIndex = startCue
+        tonedCue = -1
         // Rewind the session clock to the series start; the arm wait that follows is absorbed as usual.
         val realMs = realElapsedMs()
         timeline.run(realMs, realMs - startAtMs)

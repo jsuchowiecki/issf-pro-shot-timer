@@ -85,6 +85,8 @@ class ShotDetectionControllerTest {
         override fun onWindowOpen() {}
         override fun onWindowClose() {}
         override fun onPrep() {}
+        override fun onTone(tone: WindowTone) {}
+        override fun onCommand(command: RangeCommand) {}
     }
 
     private val schedule: CueSchedule = ScheduleBuilder.build(

@@ -278,4 +278,25 @@
         <item quantity="one">Timeline: %1$d shot</item>
         <item quantity="other">Timeline: %1$d shots</item>
     </plurals>
+
+    <!-- Spoken commands, early Bluetooth sound, export -->
+    <string name="command_load">Load</string>
+    <string name="command_attention">Attention</string>
+    <string name="command_unload">Unload</string>
+    <string name="settings_spoken">Spoken commands</string>
+    <string name="settings_spoken_hint">Says “Load”, “Attention” and “Unload” with a voice stored on your phone. Without one, you hear a tone for Attention.</string>
+    <string name="settings_voice_missing">This phone has no offline English voice.</string>
+    <string name="settings_voice_install">Add a voice</string>
+    <string name="settings_voice_listen">Listen to the voice</string>
+    <string name="settings_bt_lead">Send Bluetooth sound early, ms</string>
+    <string name="settings_bt_lead_hint">Headphones play sound late. Sending it early lets you hear the tone on the green. It applies only while Bluetooth is connected; the screen and the times don’t change.</string>
+    <string name="settings_bt_measure">Measure the delay</string>
+    <string name="settings_bt_connect">Connect your Bluetooth headphones first.</string>
+    <string name="settings_bt_measuring">Hold an earpiece against the phone’s microphone. You will hear six tones.</string>
+    <string name="settings_bt_measured">Measured %1$d ms and set it.</string>
+    <string name="settings_bt_not_heard">The tones were not heard clearly. Turn the volume up, hold the earpiece closer to the microphone, and check the microphone permission.</string>
+    <string name="export_csv">Save as CSV</string>
+    <string name="export_hint">A spreadsheet file with every shot: what the microphone heard and what you kept.</string>
+    <string name="export_done">Saved.</string>
+    <string name="export_failed">The file could not be saved. Try another place.</string>
 </resources>

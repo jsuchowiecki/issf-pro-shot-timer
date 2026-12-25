@@ -1,5 +1,7 @@
 package com.proshottimer.ui.progress
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,13 +22,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.navigation.NavHostController
 import com.proshottimer.R
+import com.proshottimer.data.export.HistoryExport
 import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.stats.AggregateStats
 import com.proshottimer.domain.stats.SeriesStatsPoint
@@ -37,6 +45,7 @@ import com.proshottimer.ui.common.Choice
 import com.proshottimer.ui.common.Figure
 import com.proshottimer.ui.common.ListRow
 import com.proshottimer.ui.common.ScreenTitle
+import com.proshottimer.ui.common.SecondaryButton
 import com.proshottimer.ui.common.SectionTitle
 import com.proshottimer.ui.common.formatSeconds
 import com.proshottimer.ui.common.formatThousandths
@@ -44,9 +53,11 @@ import com.proshottimer.ui.common.seriesKindLabel
 import com.proshottimer.ui.theme.Ink
 import com.proshottimer.ui.theme.Space
 import java.text.DateFormat
+import java.time.LocalDate
 import java.util.Date
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import kotlinx.coroutines.launch
 
 /** Am I getting faster and steadier? Then the sessions behind the answer. */
 @Composable
@@ -56,6 +67,19 @@ fun ProgressScreen(nav: NavHostController) {
     val points by produceState(emptyList<SeriesStatsPoint>(), sessions) { value = container.training.statsPoints() }
     val locale = LocalConfiguration.current.locales[0]
     val format = remember(locale) { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var exported by remember { mutableStateOf<Int?>(null) }
+    // The shooter picks the place; the app itself sends nothing anywhere.
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val saved = HistoryExport(context, container.training).save(uri, locale)
+                exported = if (saved) R.string.export_done else R.string.export_failed
+            }
+        }
+    }
+    val exportResult = exported
     // Read once per composition, so that the list can't see one of them change halfway through measuring.
     val rows = sessions
     val trend = points
@@ -94,6 +118,28 @@ fun ProgressScreen(nav: NavHostController) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = Ink.Dim,
                     )
+                }
+            }
+            if (!rows.isNullOrEmpty()) {
+                item {
+                    Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                        SecondaryButton(
+                            stringResource(R.string.export_csv),
+                            onClick = {
+                                exported = null
+                                // A phone without a file picker can't save.
+                                runCatching { export.launch("shots-${LocalDate.now()}.csv") }
+                                    .onFailure { exported = R.string.export_failed }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            stringResource(exportResult ?: R.string.export_hint),
+                            style = if (exportResult == null) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleMedium,
+                            color = if (exportResult == null) Ink.Dim else Ink.Text,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
                 }
             }
         }

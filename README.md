@@ -43,6 +43,7 @@ Timings follow the **ISSF Pistol Rules, Edition 2025** (in force from
 | ATTENTION + 7 s red before the first green | every 25 m series | 8.7.6.3, 8.7.6.4, 8.7.6.5 |
 | READY position (45°) | RFP, Duel, STP 20 s / 10 s; not STP 150 s or Precision | 8.7.2, 8.7.6.5 e |
 | Sighting series | one before each RFP stage (8 s); one per stage of that stage's type for 25m Pistol / CFP; one 150 s before STP | 8.7.6.3 b, 8.7.6.4 a, 8.7.6.5 a |
+| Rest before the next LOAD | **60 s** by default, adjustable in Settings → Timing; dry fire 10 s | 8.7.6.4, 8.7.6.5 |
 | EST tolerance | green lasts series time + 0.1 s; Duel 3 s + 0.3 s | 8.7.6.4 i |
 
 The range screen labels a sighting series and shows the 45° hint only where
@@ -107,7 +108,7 @@ app/
               ShotDetectionController (capture -> domain detector)
               TrainingSessionManager (owns a live session)
               SessionForegroundService (wake lock, Doze protection)
-  audio/      Oboe engine (native) + Java fallback, cue tones
+  audio/      Oboe engine (native) + Java fallback, cue tones, spoken commands
   ui/         Compose screens (home, scope picker, range, review,
               programs, progress, settings), MVVM-lite
 ```
@@ -138,10 +139,25 @@ app falls back to `AudioTrack`/`AudioRecord` low-latency mode
 pretends to Oboe's latency.
 
 **Bluetooth.** Bluetooth audio adds 100–300 ms of variable sink latency. The
-app detects a Bluetooth audio route, shows a persistent "trust the screen"
-warning. `SessionPlayer` can also fire audio early (`audioLeadMs`), but no
-setting feeds it yet. The schedule and the visual boundaries never move
-(asserted in `TimingAccuracyTest`).
+app watches for a Bluetooth audio route and shows a persistent "trust the screen"
+warning. Settings → Cues can instead send both window tones early
+(`SessionPlayer.audioLeadMs`), by a delay set by hand or measured by holding an
+earpiece against the phone's microphone (`SoundDelayCheck`). The lead applies only
+while Bluetooth is connected: when headphones drop out, the next tone comes from the
+speaker on the boundary itself. The schedule and the visual boundaries never move
+(asserted in `SessionCuesTest` and `TimingAccuracyTest`).
+
+**Spoken commands** (off by default) say LOAD, ATTENTION and UNLOAD in the app's
+language through Android's text-to-speech. Only a voice stored on the phone is used, so
+the app stays offline; without one ATTENTION falls back to its tone. A command never
+overlaps an open window or its late-shot second, where the microphone is listening.
+UNLOAD comes after that second. Dry fire speaks only ATTENTION.
+
+**CSV export** (Progress → Save as CSV) writes one line per shot to a file you choose.
+`record` is `final` for what you kept in the review and `raw` for what the microphone
+heard, so filter on it before you average anything. All numbers are whole numbers.
+`window_ms` is the planned window and `open_ms` how long it was really open, which differs
+after Advance. The separator is `;` where the decimal separator is a comma, as in Polish.
 
 **Manual start.** Every series parks in an `ARMED` state until the shooter taps
 START — you are rarely standing ready the instant a drill is selected. The

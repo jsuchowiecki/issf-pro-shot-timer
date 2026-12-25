@@ -33,7 +33,7 @@ constexpr float kPi = 3.14159265358979f;
 
 // ---------------------------------------------------------------- output ----
 
-class TonePlayer : public oboe::AudioStreamDataCallback {
+class TonePlayer : public oboe::AudioStreamDataCallback, public oboe::AudioStreamErrorCallback {
 public:
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream *, void *audioData, int32_t numFrames) override {
         auto *out = static_cast<float *>(audioData);
@@ -50,26 +50,27 @@ public:
         return oboe::DataCallbackResult::Continue;
     }
 
+    // Headphones were connected or dropped out: the stream is dead and the sound goes elsewhere now.
+    void onErrorAfterClose(oboe::AudioStream *dead, oboe::Result) override {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (stream_.get() == dead) openStream();
+    }
+
     bool open() {
-        oboe::AudioStreamBuilder builder;
-        builder.setDirection(oboe::Direction::Output)
-                ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
-                ->setSharingMode(oboe::SharingMode::Exclusive)
-                ->setUsage(oboe::Usage::Game) // lowest-latency mixer path
-                ->setFormat(oboe::AudioFormat::Float)
-                ->setChannelCount(1)
-                ->setSampleRate(kSampleRate)
-                ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::Medium)
-                ->setDataCallback(this);
-        if (builder.openStream(stream_) != oboe::Result::OK) return false;
-        return stream_->requestStart() == oboe::Result::OK;
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        return openStream();
     }
 
     void close() {
-        if (stream_) {
-            stream_->stop();
-            stream_->close();
-            stream_.reset();
+        // Taken out first: closing waits for the callbacks, and one of them may be waiting for the lock.
+        std::shared_ptr<oboe::AudioStream> stream;
+        {
+            std::lock_guard<std::mutex> lock(streamMutex_);
+            stream = std::move(stream_);
+        }
+        if (stream) {
+            stream->stop();
+            stream->close();
         }
     }
 
@@ -91,12 +92,31 @@ public:
     }
 
     double latencyMs() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
         if (!stream_) return -1;
         auto result = stream_->calculateLatencyMillis();
         return result.error() == oboe::Result::OK ? result.value() : -1;
     }
 
 private:
+    // Call with streamMutex_ held.
+    bool openStream() {
+        oboe::AudioStreamBuilder builder;
+        builder.setDirection(oboe::Direction::Output)
+                ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+                ->setSharingMode(oboe::SharingMode::Exclusive)
+                ->setUsage(oboe::Usage::Game) // lowest-latency mixer path
+                ->setFormat(oboe::AudioFormat::Float)
+                ->setChannelCount(1)
+                ->setSampleRate(kSampleRate)
+                ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::Medium)
+                ->setDataCallback(this)
+                ->setErrorCallback(this);
+        if (builder.openStream(stream_) != oboe::Result::OK) return false;
+        return stream_->requestStart() == oboe::Result::OK;
+    }
+
+    std::mutex streamMutex_;
     std::shared_ptr<oboe::AudioStream> stream_;
     std::vector<float> tone_;
     std::mutex toneMutex_;
