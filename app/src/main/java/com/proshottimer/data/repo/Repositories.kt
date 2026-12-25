@@ -8,6 +8,7 @@ import com.proshottimer.data.db.SessionEntity
 import com.proshottimer.data.db.SessionWithCount
 import com.proshottimer.data.db.SettingsEntity
 import com.proshottimer.data.db.ShotEntity
+import com.proshottimer.domain.analysis.SeriesAnalysis
 import com.proshottimer.domain.analysis.SeriesAnalyzer
 import com.proshottimer.domain.detection.DetectorConfig
 import com.proshottimer.domain.engine.WindowInfo
@@ -26,6 +27,8 @@ import com.proshottimer.domain.stats.SeriesStatsPoint
 import com.proshottimer.domain.stats.Statistics
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /* ------------------------------------------------------------ scope codec -- */
 
@@ -216,6 +219,7 @@ class TrainingRepository(private val db: AppDatabase) {
     fun sessionsWithCounts(): Flow<List<SessionWithCount>> = db.sessions().allWithCounts()
     fun seriesForSession(sessionId: Long): Flow<List<SeriesResultEntity>> = db.series().bySession(sessionId)
     suspend fun shots(seriesId: Long, corrected: Boolean): List<ShotEntity> = db.series().shots(seriesId, corrected)
+    suspend fun sessionById(id: Long): SessionEntity? = db.sessions().byId(id)
     suspend fun seriesById(id: Long): SeriesResultEntity? = db.series().seriesById(id)
 
     /**
@@ -225,13 +229,17 @@ class TrainingRepository(private val db: AppDatabase) {
     suspend fun statsPoints(): List<SeriesStatsPoint> = db.series().allMatchSeries().map { statsPoint(it) }
 
     private suspend fun statsPoint(s: SeriesResultEntity): SeriesStatsPoint {
-        val kind = SeriesKind.fromName(s.seriesKind)
-        val spec = specForKind(kind, s.windowDurationMs, s.expectedShots)
-        val windows = WindowsCodec.unpack(s.windowsPacked)
-        val shots = db.series().shots(s.id, corrected = true).map { it.offsetMs }
-        val analysis = SeriesAnalyzer.analyze(spec, windows, shots)
-        return Statistics.point(s.recordedAtEpochMs, kind, spec.windowMs, analysis, s.sessionId)
+        val spec = specOf(s)
+        return Statistics.point(s.recordedAtEpochMs, spec.kind, spec.windowMs, analysisOf(s), s.sessionId)
     }
+
+    /** A stored series judged again from its corrected shots. */
+    suspend fun analysisOf(s: SeriesResultEntity): SeriesAnalysis =
+        SeriesAnalyzer.analyze(
+            specOf(s), WindowsCodec.unpack(s.windowsPacked), db.series().shots(s.id, corrected = true).map { it.offsetMs },
+        )
+
+    private fun specOf(s: SeriesResultEntity) = specForKind(SeriesKind.fromName(s.seriesKind), s.windowDurationMs, s.expectedShots)
 
     /** The whole history, oldest first, for the CSV file. Reads only. */
     suspend fun exportSeries(): List<ExportSeries> {
@@ -247,7 +255,7 @@ class TrainingRepository(private val db: AppDatabase) {
                 repIndex = s.repIndex,
                 sighting = s.sighting,
                 // Not the stored length: earlier versions put the real open time there.
-                windowMs = specForKind(SeriesKind.fromName(s.seriesKind), s.windowDurationMs, s.expectedShots).windowMs,
+                windowMs = specOf(s).windowMs,
                 windows = WindowsCodec.unpack(s.windowsPacked),
                 expectedShots = s.expectedShots,
                 finalShots = db.series().shots(s.id, corrected = true).map { it.toExport() },
@@ -281,9 +289,12 @@ class SettingsRepository(private val db: AppDatabase) {
 
     suspend fun get(): SettingsEntity = db.settings().get() ?: SettingsEntity()
 
-    suspend fun update(transform: (SettingsEntity) -> SettingsEntity) {
+    /** One change at a time: a held stepper sends them faster than a slow phone stores them. */
+    suspend fun update(transform: (SettingsEntity) -> SettingsEntity) = updates.withLock {
         db.settings().upsert(transform(get()))
     }
+
+    private val updates = Mutex()
 
     fun timingConfig(s: SettingsEntity, forDryFire: Boolean): TimingConfig = TimingConfig(
         // Dry fire has nothing to load; default the load phase away there.

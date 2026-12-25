@@ -4,6 +4,8 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -25,8 +28,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import com.proshottimer.R
 import com.proshottimer.ui.theme.Ink
 import com.proshottimer.ui.theme.Space
+import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 /** Back arrow and title at the top of every screen but Home and Range. */
 @Composable
@@ -162,7 +173,29 @@ fun Choice(
     }
 }
 
-/** A value with minus and plus. [name] is what a screen reader hears on the two buttons. */
+/** Asked before something is lost that can't be brought back. The way out is always the second button. */
+@Composable
+fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirm: String,
+    dismiss: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss) } },
+    )
+}
+
+/**
+ * A value with minus and plus; holding either one keeps going. [name] is what a
+ * screen reader hears on the two buttons.
+ */
 @Composable
 fun Stepper(
     name: String,
@@ -170,6 +203,8 @@ fun Stepper(
     onLess: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
+    canLess: Boolean = true,
+    canMore: Boolean = true,
 ) {
     Row(
         modifier.fillMaxWidth(),
@@ -177,15 +212,51 @@ fun Stepper(
         horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        IconAction(R.drawable.ic_minus, stringResource(R.string.action_less, name), onClick = onLess)
+        RepeatingAction(R.drawable.ic_minus, stringResource(R.string.action_less, name), canLess, onLess)
         Text(
             value,
             style = MaterialTheme.typography.headlineSmall,
             textAlign = TextAlign.Center,
             modifier = Modifier.width(76.dp),
         )
-        IconAction(R.drawable.ic_plus, stringResource(R.string.action_more, name), onClick = onMore)
+        RepeatingAction(R.drawable.ic_plus, stringResource(R.string.action_more, name), canMore, onMore)
     }
+}
+
+@Composable
+private fun RepeatingAction(@DrawableRes icon: Int, label: String, enabled: Boolean, onStep: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val step by rememberUpdatedState(onStep)
+    var repeated by remember { mutableStateOf(false) }
+    LaunchedEffect(pressed) {
+        repeated = false
+        if (pressed) {
+            delay(REPEAT_AFTER_MS)
+            while (true) {
+                repeated = true
+                step()
+                delay(REPEAT_EVERY_MS)
+            }
+        }
+    }
+    IconButton(
+        // Lifting the finger after a hold is not one more tap.
+        onClick = { if (!repeated) step() },
+        enabled = enabled,
+        interactionSource = source,
+        modifier = Modifier.size(Space.touch),
+    ) { Icon(painterResource(icon), contentDescription = label) }
+}
+
+private const val REPEAT_AFTER_MS = 500L
+private const val REPEAT_EVERY_MS = 100L
+
+/** The next multiple of [by] in its direction, kept inside [range]: 5 s goes to 10, not to 15. */
+fun stepped(value: Long, by: Long, range: LongRange): Long {
+    val size = abs(by)
+    val next = if (by > 0) Math.floorDiv(value, size) + 1 else -Math.floorDiv(-value, size) - 1
+    return (next * size).coerceIn(range)
 }
 
 /** A number and what it is. */

@@ -39,13 +39,14 @@ import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.model.ShotSource
 import com.proshottimer.service.PendingSeries
 import com.proshottimer.service.TrainingSessionManager
+import com.proshottimer.ui.common.ConfirmDialog
 import com.proshottimer.ui.common.Figure
 import com.proshottimer.ui.common.Notice
 import com.proshottimer.ui.common.PrimaryButton
 import com.proshottimer.ui.common.SecondaryButton
 import com.proshottimer.ui.common.formatSeconds
 import com.proshottimer.ui.common.formatThousandths
-import com.proshottimer.ui.common.seriesKindLabel
+import com.proshottimer.ui.common.seriesLabel
 import com.proshottimer.ui.theme.Ink
 import com.proshottimer.ui.theme.Space
 import kotlinx.coroutines.launch
@@ -165,16 +166,38 @@ fun ReviewSheet(
         }
     }
 
+    var confirmDiscard by remember(pending.seriesIndex) { mutableStateOf(false) }
+    // Saving takes a moment; a second tap in it would store the series twice.
+    var closing by remember(pending.seriesIndex) { mutableStateOf(false) }
+
     fun discard() {
+        if (closing) return
+        closing = true
         manager.closeReview()
         onClosed()
     }
 
     fun save() {
+        if (closing) return
+        closing = true
         scope.launch {
             manager.saveReviewed(current, verdict)
             onClosed()
         }
+    }
+
+    if (confirmDiscard) {
+        ConfirmDialog(
+            title = stringResource(R.string.discard_confirm_title),
+            text = stringResource(R.string.discard_confirm_text),
+            confirm = stringResource(R.string.review_discard),
+            dismiss = stringResource(R.string.discard_confirm_keep),
+            onConfirm = {
+                confirmDiscard = false
+                discard()
+            },
+            onDismiss = { confirmDiscard = false },
+        )
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -200,11 +223,16 @@ fun ReviewSheet(
                             stringResource(R.string.review_undo), ::undo, Modifier.weight(1f),
                             enabled = undoStack.isNotEmpty(),
                         )
-                        SecondaryButton(stringResource(R.string.review_discard), ::discard, Modifier.weight(1f))
+                        SecondaryButton(
+                            stringResource(R.string.review_discard),
+                            // An empty series is nothing to lose.
+                            { if (current.corrected.isEmpty() && current.uncertain.isEmpty()) discard() else confirmDiscard = true },
+                            Modifier.weight(1f), enabled = !closing,
+                        )
                     }
                 }
                 val save = @Composable { m: Modifier ->
-                    PrimaryButton(stringResource(R.string.review_save), ::save, m, minHeight = if (wide) Space.touch else 72.dp)
+                    PrimaryButton(stringResource(R.string.review_save), ::save, m, enabled = !closing, minHeight = if (wide) Space.touch else 72.dp)
                 }
                 if (wide) {
                     Row(
@@ -237,7 +265,7 @@ private fun Summary(pending: PendingSeries, verdict: String) {
     ) {
         Column {
             Text(
-                stringResource(R.string.review_title, pending.seriesIndex + 1) + ", " + seriesKindLabel(pending.spec.kind),
+                stringResource(R.string.review_title, pending.seriesIndex + 1) + ", " + seriesLabel(pending.spec.kind, pending.spec.windowMs),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Ink.Dim,
             )

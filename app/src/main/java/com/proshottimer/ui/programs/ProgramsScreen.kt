@@ -1,5 +1,6 @@
 package com.proshottimer.ui.programs
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -22,6 +23,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -37,7 +39,9 @@ import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.model.TrainingScope
 import com.proshottimer.ui.Routes
 import com.proshottimer.ui.appContainer
+import com.proshottimer.ui.back
 import com.proshottimer.ui.common.Choice
+import com.proshottimer.ui.common.ConfirmDialog
 import com.proshottimer.ui.common.IconAction
 import com.proshottimer.ui.common.ListRow
 import com.proshottimer.ui.common.PrimaryButton
@@ -45,7 +49,10 @@ import com.proshottimer.ui.common.ScreenTitle
 import com.proshottimer.ui.common.SecondaryButton
 import com.proshottimer.ui.common.SectionTitle
 import com.proshottimer.ui.common.drillTitle
+import com.proshottimer.ui.common.programSummary
 import com.proshottimer.ui.common.scopeLabel
+import com.proshottimer.ui.leave
+import com.proshottimer.ui.open
 import com.proshottimer.ui.theme.Ink
 import com.proshottimer.ui.theme.Space
 import kotlinx.coroutines.launch
@@ -55,23 +62,36 @@ fun ProgramsScreen(nav: NavHostController) {
     val container = appContainer()
     val programs by remember { container.programs.all() }.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    var deleting by remember { mutableStateOf<ProgramEntity?>(null) }
+
+    deleting?.let { program ->
+        ConfirmDialog(
+            title = stringResource(R.string.program_delete_title, program.name),
+            text = stringResource(R.string.program_delete_text),
+            confirm = stringResource(R.string.programs_delete),
+            dismiss = stringResource(R.string.program_delete_keep),
+            onConfirm = {
+                deleting = null
+                scope.launch { container.programs.delete(program) }
+            },
+            onDismiss = { deleting = null },
+        )
+    }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        ScreenTitle(stringResource(R.string.programs_title), onBack = { nav.popBackStack() })
+        ScreenTitle(stringResource(R.string.programs_title), onBack = { nav.back() })
         LazyColumn(Modifier.weight(1f)) {
             items(programs, key = { it.id }) { program ->
                 ProgramRow(
                     program = program,
-                    onRun = { nav.navigate(Routes.range("PROGRAM~${program.id}")) },
-                    onDelete = if (program.isBuiltIn) null else {
-                        { scope.launch { container.programs.delete(program) } }
-                    },
+                    onRun = { nav.open(Routes.range("PROGRAM~${program.id}")) },
+                    onDelete = if (program.isBuiltIn) null else ({ deleting = program }),
                 )
             }
         }
         PrimaryButton(
             stringResource(R.string.programs_new),
-            onClick = { nav.navigate(Routes.PROGRAM_BUILDER) },
+            onClick = { nav.open(Routes.PROGRAM_BUILDER) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m),
         )
     }
@@ -79,10 +99,18 @@ fun ProgramsScreen(nav: NavHostController) {
 
 @Composable
 private fun ProgramRow(program: ProgramEntity, onRun: () -> Unit, onDelete: (() -> Unit)?) {
+    val container = appContainer()
+    val blocks by produceState(emptyList<ScopeParam>(), program.id) {
+        // A block from a newer version can't be read; the rest still says what the program is.
+        value = container.programs.blocks(program.id).mapNotNull { runCatching { ScopeParam.decode(it.scopeCode) }.getOrNull() }
+    }
     ListRow(onClick = onRun) {
-        Text(programDisplayName(program), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(programDisplayName(program), style = MaterialTheme.typography.titleMedium)
+            Text(programSummary(blocks), style = MaterialTheme.typography.bodyMedium, color = Ink.Dim)
+        }
         if (onDelete != null) {
-            IconAction(R.drawable.ic_close, stringResource(R.string.programs_delete), onClick = onDelete)
+            IconAction(R.drawable.ic_close, stringResource(R.string.program_delete_label, program.name), onClick = onDelete)
         }
         Text(stringResource(R.string.programs_run), style = MaterialTheme.typography.headlineSmall, color = Ink.Dim)
     }
@@ -120,9 +148,27 @@ fun ProgramBuilderScreen(nav: NavHostController) {
     var pickerEvent by remember { mutableStateOf(IssfEvent.RFPM) }
 
     val untitled = stringResource(R.string.builder_untitled)
+    var confirmLeave by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val drafted = blocks.isNotEmpty() || name.isNotBlank()
+
+    BackHandler(enabled = drafted) { confirmLeave = true }
+    if (confirmLeave) {
+        ConfirmDialog(
+            title = stringResource(R.string.builder_leave_title),
+            text = stringResource(R.string.builder_leave_text),
+            confirm = stringResource(R.string.review_discard),
+            dismiss = stringResource(R.string.discard_confirm_keep),
+            onConfirm = {
+                confirmLeave = false
+                nav.back()
+            },
+            onDismiss = { confirmLeave = false },
+        )
+    }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        ScreenTitle(stringResource(R.string.builder_title), onBack = { nav.popBackStack() })
+        ScreenTitle(stringResource(R.string.builder_title), onBack = { if (drafted) confirmLeave = true else nav.back() })
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = Space.l),
             verticalArrangement = Arrangement.spacedBy(Space.m),
@@ -184,12 +230,13 @@ fun ProgramBuilderScreen(nav: NavHostController) {
         PrimaryButton(
             stringResource(R.string.builder_save),
             onClick = {
+                saving = true
                 scope.launch {
-                    container.programs.create(name.ifBlank { untitled }, blocks.map { it.scope to it.restMs })
-                    nav.popBackStack()
+                    container.programs.create(name.trim().ifEmpty { untitled }, blocks.map { it.scope to it.restMs })
+                    nav.leave(Routes.PROGRAM_BUILDER)
                 }
             },
-            enabled = blocks.isNotEmpty(),
+            enabled = blocks.isNotEmpty() && !saving,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m),
         )
     }

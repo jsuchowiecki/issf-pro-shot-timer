@@ -42,6 +42,7 @@ import com.proshottimer.ui.common.TargetFace
 import com.proshottimer.ui.common.drillTitle
 import com.proshottimer.ui.common.eventTitle
 import com.proshottimer.ui.common.targetFor
+import com.proshottimer.ui.open
 import com.proshottimer.ui.theme.Ink
 import com.proshottimer.ui.theme.Space
 import kotlinx.coroutines.flow.map
@@ -65,7 +66,7 @@ fun HomeScreen(nav: NavHostController) {
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )
-                IconAction(R.drawable.ic_settings, stringResource(R.string.home_settings)) { nav.navigate(Routes.SETTINGS) }
+                IconAction(R.drawable.ic_settings, stringResource(R.string.home_settings)) { nav.open(Routes.SETTINGS) }
             }
             if (sideBySide) {
                 Row(Modifier.weight(1f)) {
@@ -93,10 +94,10 @@ private fun Elsewhere(nav: NavHostController) {
         horizontalArrangement = Arrangement.spacedBy(Space.m),
     ) {
         SecondaryButton(
-            stringResource(R.string.home_programs), { nav.navigate(Routes.PROGRAMS) }, Modifier.weight(1f), minHeight = 56.dp,
+            stringResource(R.string.home_programs), { nav.open(Routes.PROGRAMS) }, Modifier.weight(1f), minHeight = 56.dp,
         )
         SecondaryButton(
-            stringResource(R.string.home_progress), { nav.navigate(Routes.PROGRESS) }, Modifier.weight(1f), minHeight = 56.dp,
+            stringResource(R.string.home_progress), { nav.open(Routes.PROGRESS) }, Modifier.weight(1f), minHeight = 56.dp,
         )
     }
 }
@@ -139,7 +140,7 @@ private fun Drill(answer: Answer?, nav: NavHostController, compact: Boolean) {
         }
         PrimaryButton(
             stringResource(R.string.home_repeat),
-            onClick = { nav.navigate(Routes.range(param.encode())) },
+            onClick = { nav.open(Routes.range(param.encode())) },
             enabled = answer != null,
             minHeight = if (compact) 64.dp else 84.dp,
             modifier = Modifier.fillMaxWidth(),
@@ -163,7 +164,7 @@ private fun Events(nav: NavHostController) {
         IssfEvent.SP to R.string.event_sp_sub,
         IssfEvent.DRY_FIRE to R.string.event_dry_fire_sub,
     ).forEach { (event, series) ->
-        ListRow(onClick = { nav.navigate(Routes.scope(event.name)) }) {
+        ListRow(onClick = { nav.open(Routes.scope(event.name)) }) {
             Text(eventTitle(event), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Text(stringResource(series), style = MaterialTheme.typography.headlineSmall, color = Ink.Dim)
         }

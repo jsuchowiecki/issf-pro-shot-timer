@@ -307,6 +307,6 @@ feedback — one code path, no drift by construction.
 
 ## Deferred (deliberately out of this version)
 
-Scoring/group analysis, CSV export, cloud/accounts/networking, driving a
+Scoring/group analysis, cloud/accounts/networking, driving a
 second device as a downrange EST light, on-screen turning-target graphics,
 per-block detector switching in mixed programs.

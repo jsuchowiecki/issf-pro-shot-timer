@@ -6,6 +6,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -28,6 +31,7 @@ import com.proshottimer.domain.model.ShotSource
 import com.proshottimer.service.PendingSeries
 import com.proshottimer.ui.review.ReviewSheet
 import com.proshottimer.ui.theme.ProShotTimerTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +40,8 @@ import org.junit.runner.RunWith
 class ReviewSheetTest {
 
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private var closed = 0
 
     private fun text(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
 
@@ -50,7 +56,7 @@ class ReviewSheetTest {
             uncertain = uncertain.map { CorrectedShot(it, ShotSource.DETECTED, isLate = false) },
             feedback = FeedbackComputer.compute(spec, analysis), micWasAvailable = true,
         )
-        rule.setContent { ProShotTimerTheme { ReviewSheet(pending, app.container.sessionManager) {} } }
+        rule.setContent { ProShotTimerTheme { ReviewSheet(pending, app.container.sessionManager) { closed++ } } }
     }
 
     private fun shot(number: Int) = rule.onNodeWithTag("shot_$number", useUnmergedTree = false).performScrollTo()
@@ -109,6 +115,38 @@ class ReviewSheetTest {
         rule.onNodeWithText(text(R.string.verdict_shortfall, 2, 5)).assertExists()
         rule.onNodeWithText(text(R.string.review_add_shot)).performClick()
         rule.onNodeWithText(text(R.string.verdict_shortfall_manual, 3, 5)).assertExists()
+    }
+
+    @Test
+    fun discardingShotsAsksFirst() {
+        show(listOf(1_000, 2_000))
+        rule.onNodeWithText(text(R.string.review_discard)).performClick()
+        rule.onNodeWithText(text(R.string.discard_confirm_keep)).performClick()
+        rule.runOnIdle { assertEquals(0, closed) }
+        shot(2).assertIsDisplayed()
+
+        rule.onNodeWithText(text(R.string.review_discard)).performClick()
+        rule.onNode(hasText(text(R.string.review_discard)) and hasAnyAncestor(isDialog())).performClick()
+        rule.runOnIdle { assertEquals(1, closed) }
+    }
+
+    @Test
+    fun anEmptySeriesIsDiscardedAtOnce() {
+        show(emptyList())
+        rule.onNodeWithText(text(R.string.review_discard)).performClick()
+        rule.runOnIdle { assertEquals(1, closed) }
+    }
+
+    /** Two taps used to store the series twice. */
+    @Test
+    fun aSeriesIsSavedOnce() {
+        show(listOf(1_000, 2_000, 3_000, 4_000, 5_000))
+        rule.onNodeWithText(text(R.string.review_save)).performTouchInput {
+            down(center); up(); advanceEventTime(60); down(center); up()
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.review_save)).assertIsNotEnabled()
+        assertEquals(1, closed)
     }
 
     @Test

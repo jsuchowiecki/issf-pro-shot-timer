@@ -38,13 +38,15 @@
     <string name="scope_dry_8s">8 s window (RFPM)</string>
     <string name="scope_dry_custom">Custom window</string>
     <string name="scope_reps">Reps</string>
-    <string name="scope_custom_seconds">Window (seconds)</string>
+    <string name="scope_custom_seconds">Window, s</string>
     <string name="scope_custom_shots">Shots</string>
+    <string name="scope_custom_range">%1$s–%2$s</string>
     <string name="scope_start">START</string>
 
     <!-- Range mode -->
     <string name="range_preparing">Preparing…</string>
     <string name="range_progress">Series %1$d of %2$d</string>
+    <string name="range_next">Next: series %1$d of %2$d</string>
     <string name="range_exposure">Exposure %1$d of %2$d</string>
     <string name="range_ready_45">Arm down, 45°</string>
     <string name="range_pause">Pause</string>
@@ -93,6 +95,9 @@
     <string name="review_uncertain_remove_all">Remove all</string>
     <string name="review_save">Save</string>
     <string name="review_discard">Discard</string>
+    <string name="discard_confirm_title">Discard this series?</string>
+    <string name="discard_confirm_text">Its shots will not be saved.</string>
+    <string name="discard_confirm_keep">Keep editing</string>
     <string name="metric_reaction">First shot</string>
     <string name="metric_split_sd">Split spread (SD)</string>
     <string name="metric_margin">Time left</string>
@@ -110,17 +115,21 @@
     <string name="verdict_surplus">Detected %1$d shots, expected %2$d — remove extras</string>
     <string name="verdict_shortfall_manual">Recorded %1$d of %2$d shots — no rhythm computed</string>
     <string name="verdict_surplus_manual">Recorded %1$d shots, expected %2$d — remove extras</string>
-    <string name="verdict_dry_multi">%1$d onsets detected — likely noise or bounce, pick the real one</string>
+    <string name="verdict_dry_multi">%1$d sounds heard — likely noise or bounce, keep the real one</string>
     <string name="verdict_no_shot">No shot detected</string>
     <string name="verdict_no_shot_manual">No shot recorded</string>
-    <string name="verdict_duel_missed">%1$d of %2$d exposures missed</string>
-    <string name="verdict_duel_clean">All 5 exposures hit, reaction spread %1$s</string>
+    <string name="verdict_duel_missed">No shot in %1$d of %2$d exposures</string>
+    <string name="verdict_duel_clean">A shot in all 5 exposures, reaction spread %1$s</string>
 
     <!-- Programs -->
     <string name="programs_title">Programs</string>
     <string name="programs_new">New program</string>
     <string name="programs_run">Run</string>
     <string name="programs_delete">Delete</string>
+    <string name="program_delete_label">Delete %1$s</string>
+    <string name="program_delete_title">Delete “%1$s”?</string>
+    <string name="program_delete_text">Sessions fired with it stay in Progress.</string>
+    <string name="program_delete_keep">Keep</string>
     <string name="program_rfpm_ladder">RFPM ladder 8→6→4</string>
     <string name="program_rfpm_4s_isolation">RFPM 4 s isolation</string>
     <string name="program_duel_endurance">Duel endurance</string>
@@ -131,10 +140,11 @@
     <string name="builder_name">Program name</string>
     <string name="builder_add_block">Add block</string>
     <string name="builder_save">Save program</string>
+    <string name="builder_leave_title">Discard this program?</string>
+    <string name="builder_leave_text">It has not been saved yet.</string>
 
     <!-- History / stats -->
     <string name="history_in_progress">In progress</string>
-    <string name="session_detail_title">Session</string>
     <string name="series_rep">%1$d of %2$d</string>
     <string name="series_advanced">Advanced early at %1$s</string>
     <string name="stats_in_window">Shots in time</string>
@@ -148,7 +158,7 @@
     <string name="settings_dry_sensitivity">Dry-fire sensitivity: %1$d%%</string>
     <string name="settings_calibrate_live">Calibrate ambient (live)</string>
     <string name="settings_calibrate_dry">Calibrate ambient (dry)</string>
-    <string name="settings_calibrating">Listening…</string>
+    <string name="settings_ambient_done">Done. Background measured.</string>
     <string name="settings_shots_hint">Best results: put the phone where it will lie during the session and fire five shots. The app sets the sensitivity from them and learns to tell your shots from other lanes. Sound is measured, never recorded.</string>
     <string name="settings_shots_live">Calibrate with 5 shots (live)</string>
     <string name="settings_shots_dry">Calibrate with 5 clicks (dry)</string>
@@ -156,7 +166,7 @@
     <string name="settings_shots_quiet">Quiet, please. Measuring the background…</string>
     <string name="settings_shots_fire">Fire at your own pace, at least a second apart. Heard %1$d of %2$d.</string>
     <string name="settings_shots_done">Done. Sensitivity set from your shots.</string>
-    <string name="settings_shots_no_mic">The microphone is not available. Check the permission, or start a session once to grant it.</string>
+    <string name="settings_shots_no_mic">The microphone is not available. Allow it for this app in the Android settings.</string>
     <string name="settings_shots_too_few">Not enough shots heard. Move the phone closer and try again.</string>
     <string name="settings_shots_too_quiet">Your shots barely stand out from the background. Move the phone closer and try again.</string>
     <string name="settings_shots_uneven">The shots differed too much in loudness, perhaps another lane fired too. Try again.</string>
@@ -203,13 +213,17 @@
     <string name="kind_dry">Dry-fire</string>
     <string name="kind_custom">Custom</string>
     <string name="label_match">Full match</string>
-    <string name="label_stage">Stage</string>
+    <string name="label_stage">Stage %1$s</string>
+    <string name="label_stage_rfpm">Stage 8·6·4 s</string>
+    <string name="label_stage_precision">Precision stage</string>
+    <string name="label_stage_duel">Duel stage</string>
     <string name="label_reps">×%1$d</string>
     <string name="label_sighting">Sighting</string>
 
     <!-- Stop confirmation -->
     <string name="stop_confirm_title">End session?</string>
     <string name="stop_confirm_text">Saved series are kept. The remaining series will not run.</string>
+    <string name="stop_confirm_text_review">The series on the screen is not saved yet and will be lost. Series saved earlier are kept.</string>
     <string name="stop_confirm_end">End</string>
     <string name="stop_confirm_keep">Keep training</string>
 
@@ -221,8 +235,8 @@
 
     <!-- History -->
     <plurals name="series_count">
-        <item quantity="one">%1$d series saved</item>
-        <item quantity="other">%1$d series saved</item>
+        <item quantity="one">%1$d series</item>
+        <item quantity="other">%1$d series</item>
     </plurals>
 
     <!-- Service -->
@@ -233,7 +247,7 @@
     <string name="action_back">Back</string>
     <string name="action_less">%1$s: less</string>
     <string name="action_more">%1$s: more</string>
-    <string name="label_seconds">%1$s s</string>
+    <string name="label_seconds">%1$s&#160;s</string>
 
     <!-- Home: last drill -->
     <string name="home_last_drill">Last drill, %1$s</string>
@@ -296,7 +310,6 @@
     <string name="settings_bt_measured">Measured %1$d ms and set it.</string>
     <string name="settings_bt_not_heard">The tones were not heard clearly. Turn the volume up, hold the earpiece closer to the microphone, and check the microphone permission.</string>
     <string name="export_csv">Save as CSV</string>
-    <string name="export_hint">A spreadsheet file with every shot: what the microphone heard and what you kept.</string>
     <string name="export_done">Saved.</string>
     <string name="export_failed">The file could not be saved. Try another place.</string>
 </resources>

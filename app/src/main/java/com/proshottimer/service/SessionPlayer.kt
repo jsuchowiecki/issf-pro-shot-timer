@@ -5,6 +5,7 @@ import com.proshottimer.domain.engine.Cue
 import com.proshottimer.domain.engine.CueSchedule
 import com.proshottimer.domain.engine.SessionClock
 import com.proshottimer.domain.engine.WindowInfo
+import com.proshottimer.domain.model.SeriesKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -59,6 +60,10 @@ data class RangeState(
     val readyPosition: Boolean = false,
     /** The current series is a sighting series. */
     val sighting: Boolean = false,
+    /** What [seriesIndex] is; during a rest that is the next series. Null before the first one. */
+    val kind: SeriesKind? = null,
+    /** Its window as planned. */
+    val windowMs: Long = 0,
 )
 
 sealed class PlayerEvent {
@@ -156,6 +161,8 @@ class SessionPlayer(
             }
             dispatch(next.cue)
             cueIndex++
+            // Only now does the countdown know what it counts to; before, each phase began with a flash of 0.0.
+            updateCountdown()
         }
     }
 
@@ -184,6 +191,8 @@ class SessionPlayer(
                     exposureCount = info.spec.exposures.size,
                     expectedShots = info.spec.expectedShotsTotal,
                     sighting = cue.sighting,
+                    kind = info.spec.kind,
+                    windowMs = info.spec.windowMs,
                 )
                 // Every series waits for the shooter to say they are on the line.
                 // The timeline parks here until beginSeries(); the wait is then
@@ -228,9 +237,14 @@ class SessionPlayer(
                 // During the rest the shooter is preparing for the NEXT series;
                 // label it accordingly instead of naming the one just finished.
                 val next = (cue.series + 1).coerceAtMost(schedule.series.size - 1)
+                val spec = schedule.series[next].spec
                 _state.value = _state.value.copy(
                     seriesIndex = next,
-                    sighting = schedule.series[next].spec.sighting,
+                    exposureIndex = 0,
+                    exposureCount = spec.exposures.size,
+                    sighting = spec.sighting,
+                    kind = spec.kind,
+                    windowMs = spec.windowMs,
                 )
                 setPhase(RangePhase.REST)
             }
@@ -239,7 +253,6 @@ class SessionPlayer(
                 _events.tryEmit(PlayerEvent.SessionFinished)
             }
         }
-        updateCountdown()
     }
 
     private fun setPhase(phase: RangePhase) {

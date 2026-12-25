@@ -38,13 +38,15 @@
     <string name="scope_dry_8s">Okno 8 s (RFPM)</string>
     <string name="scope_dry_custom">Własne okno</string>
     <string name="scope_reps">Powtórzenia</string>
-    <string name="scope_custom_seconds">Okno (sekundy)</string>
+    <string name="scope_custom_seconds">Okno, s</string>
     <string name="scope_custom_shots">Strzały</string>
+    <string name="scope_custom_range">%1$s–%2$s</string>
     <string name="scope_start">START</string>
 
     <!-- Tryb strzelnicy -->
     <string name="range_preparing">Przygotowanie…</string>
     <string name="range_progress">Seria %1$d z %2$d</string>
+    <string name="range_next">Następna: seria %1$d z %2$d</string>
     <string name="range_exposure">Ukazanie %1$d z %2$d</string>
     <string name="range_ready_45">Ramię w dół, 45°</string>
     <string name="range_pause">Pauza</string>
@@ -93,6 +95,9 @@
     <string name="review_uncertain_remove_all">Usuń wszystkie</string>
     <string name="review_save">Zapisz</string>
     <string name="review_discard">Odrzuć</string>
+    <string name="discard_confirm_title">Odrzucić tę serię?</string>
+    <string name="discard_confirm_text">Jej strzały nie zostaną zapisane.</string>
+    <string name="discard_confirm_keep">Edytuj dalej</string>
     <string name="metric_reaction">Pierwszy strzał</string>
     <string name="metric_split_sd">Rozrzut interwałów (SD)</string>
     <string name="metric_margin">Zapas czasu</string>
@@ -110,17 +115,21 @@
     <string name="verdict_surplus">Wykryto %1$d strzałów, oczekiwano %2$d — usuń nadmiarowe</string>
     <string name="verdict_shortfall_manual">Zapisano %1$d z %2$d strzałów — rytm nieobliczony</string>
     <string name="verdict_surplus_manual">Zapisano %1$d strzałów, oczekiwano %2$d — usuń nadmiarowe</string>
-    <string name="verdict_dry_multi">Wykryto %1$d impulsów — prawdopodobnie hałas lub odbicie, wskaż właściwy</string>
+    <string name="verdict_dry_multi">Usłyszane dźwięki: %1$d — prawdopodobnie hałas lub odbicie, zostaw właściwy</string>
     <string name="verdict_no_shot">Nie wykryto strzału</string>
     <string name="verdict_no_shot_manual">Nie zapisano strzału</string>
-    <string name="verdict_duel_missed">Nietrafione ukazania: %1$d z %2$d</string>
-    <string name="verdict_duel_clean">Wszystkie 5 ukazań trafione, rozrzut reakcji %1$s</string>
+    <string name="verdict_duel_missed">Ukazania bez strzału: %1$d z %2$d</string>
+    <string name="verdict_duel_clean">Strzał w każdym z 5 ukazań, rozrzut reakcji %1$s</string>
 
     <!-- Programy -->
     <string name="programs_title">Programy</string>
     <string name="programs_new">Nowy program</string>
     <string name="programs_run">Uruchom</string>
     <string name="programs_delete">Usuń</string>
+    <string name="program_delete_label">Usuń %1$s</string>
+    <string name="program_delete_title">Usunąć „%1$s”?</string>
+    <string name="program_delete_text">Wykonane z nim sesje pozostaną w Postępach.</string>
+    <string name="program_delete_keep">Zostaw</string>
     <string name="program_rfpm_ladder">Drabinka RFPM 8→6→4</string>
     <string name="program_rfpm_4s_isolation">Izolacja RFPM 4 s</string>
     <string name="program_duel_endurance">Wytrzymałość — seria szybka</string>
@@ -131,10 +140,11 @@
     <string name="builder_name">Nazwa programu</string>
     <string name="builder_add_block">Dodaj blok</string>
     <string name="builder_save">Zapisz program</string>
+    <string name="builder_leave_title">Odrzucić ten program?</string>
+    <string name="builder_leave_text">Nie został jeszcze zapisany.</string>
 
     <!-- Historia / statystyki -->
     <string name="history_in_progress">W trakcie</string>
-    <string name="session_detail_title">Sesja</string>
     <string name="series_rep">%1$d z %2$d</string>
     <string name="series_advanced">Zakończono wcześniej po %1$s</string>
     <string name="stats_in_window">Strzały w czasie</string>
@@ -148,7 +158,7 @@
     <string name="settings_dry_sensitivity">Czułość („na sucho”): %1$d%%</string>
     <string name="settings_calibrate_live">Kalibruj tło (ostra)</string>
     <string name="settings_calibrate_dry">Kalibruj tło (na sucho)</string>
-    <string name="settings_calibrating">Nasłuchiwanie…</string>
+    <string name="settings_ambient_done">Gotowe. Tło zmierzone.</string>
     <string name="settings_shots_hint">Najlepszy wynik: połóż telefon tam, gdzie będzie leżał podczas treningu, i oddaj pięć strzałów. Aplikacja ustawi na ich podstawie czułość i nauczy się odróżniać je od innych stanowisk. Dźwięk jest mierzony, nigdy nagrywany.</string>
     <string name="settings_shots_live">Kalibruj 5 strzałami (ostra)</string>
     <string name="settings_shots_dry">Kalibruj 5 kliknięciami (na sucho)</string>
@@ -156,7 +166,7 @@
     <string name="settings_shots_quiet">Proszę o ciszę. Mierzę tło…</string>
     <string name="settings_shots_fire">Strzelaj we własnym tempie, co najmniej co sekundę. Usłyszano %1$d z %2$d.</string>
     <string name="settings_shots_done">Gotowe. Czułość ustawiona na podstawie Twoich strzałów.</string>
-    <string name="settings_shots_no_mic">Mikrofon jest niedostępny. Sprawdź uprawnienie albo uruchom raz sesję, aby je przyznać.</string>
+    <string name="settings_shots_no_mic">Mikrofon jest niedostępny. Zezwól na niego tej aplikacji w ustawieniach Androida.</string>
     <string name="settings_shots_too_few">Usłyszano za mało strzałów. Przysuń telefon i spróbuj ponownie.</string>
     <string name="settings_shots_too_quiet">Twoje strzały ledwo wybijają się ponad tło. Przysuń telefon i spróbuj ponownie.</string>
     <string name="settings_shots_uneven">Strzały za bardzo różniły się głośnością, być może strzelało też inne stanowisko. Spróbuj ponownie.</string>
@@ -203,13 +213,17 @@
     <string name="kind_dry">Na sucho</string>
     <string name="kind_custom">Własny</string>
     <string name="label_match">Pełny mecz</string>
-    <string name="label_stage">Etap</string>
+    <string name="label_stage">Etap %1$s</string>
+    <string name="label_stage_rfpm">Półmecz 8·6·4 s</string>
+    <string name="label_stage_precision">Część dokładna</string>
+    <string name="label_stage_duel">Część szybka</string>
     <string name="label_reps">×%1$d</string>
     <string name="label_sighting">Próbna</string>
 
     <!-- Potwierdzenie zakończenia -->
     <string name="stop_confirm_title">Zakończyć sesję?</string>
     <string name="stop_confirm_text">Zapisane serie pozostaną. Pozostałe serie nie zostaną wykonane.</string>
+    <string name="stop_confirm_text_review">Seria na ekranie nie jest jeszcze zapisana i przepadnie. Wcześniej zapisane serie pozostaną.</string>
     <string name="stop_confirm_end">Zakończ</string>
     <string name="stop_confirm_keep">Trenuj dalej</string>
 
@@ -221,10 +235,10 @@
 
     <!-- Historia -->
     <plurals name="series_count">
-        <item quantity="one">%1$d zapisana seria</item>
-        <item quantity="few">%1$d zapisane serie</item>
-        <item quantity="many">%1$d zapisanych serii</item>
-        <item quantity="other">%1$d zapisanej serii</item>
+        <item quantity="one">%1$d seria</item>
+        <item quantity="few">%1$d serie</item>
+        <item quantity="many">%1$d serii</item>
+        <item quantity="other">%1$d serii</item>
     </plurals>
 
     <!-- Usługa -->
@@ -235,7 +249,7 @@
     <string name="action_back">Wstecz</string>
     <string name="action_less">%1$s: mniej</string>
     <string name="action_more">%1$s: więcej</string>
-    <string name="label_seconds">%1$s s</string>
+    <string name="label_seconds">%1$s&#160;s</string>
 
     <!-- Ekran główny: ostatni trening -->
     <string name="home_last_drill">Ostatnio: %1$s</string>
@@ -302,7 +316,6 @@
     <string name="settings_bt_measured">Zmierzono i ustawiono %1$d ms.</string>
     <string name="settings_bt_not_heard">Nie było wyraźnie słychać tonów. Zwiększ głośność, przyłóż słuchawkę bliżej mikrofonu i sprawdź uprawnienie do mikrofonu.</string>
     <string name="export_csv">Zapisz jako CSV</string>
-    <string name="export_hint">Arkusz ze wszystkimi strzałami: co usłyszał mikrofon i co zostało po Twoich poprawkach.</string>
     <string name="export_done">Zapisano.</string>
     <string name="export_failed">Nie udało się zapisać pliku. Wybierz inne miejsce.</string>
 </resources>

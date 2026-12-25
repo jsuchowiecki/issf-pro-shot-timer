@@ -3,6 +3,9 @@ package com.proshottimer.ui
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -73,9 +76,17 @@ class MainActivity : AppCompatActivity() {
 fun appContainer(): AppContainer =
     (LocalContext.current.applicationContext as App).container
 
+private const val TRANSITION_MS = 140
+
 @Composable
 private fun AppNav(nav: NavHostController = rememberNavController()) {
-    NavHost(navController = nav, startDestination = Routes.HOME) {
+    NavHost(
+        navController = nav,
+        startDestination = Routes.HOME,
+        // The library's own cross-fade takes 0.7 s, during which the next screen takes no taps.
+        enterTransition = { fadeIn(tween(TRANSITION_MS)) },
+        exitTransition = { fadeOut(tween(TRANSITION_MS)) },
+    ) {
         composable(Routes.HOME) { HomeScreen(nav) }
         composable(Routes.SCOPE) { entry ->
             ScopePickerScreen(nav, entry.arguments?.getString("event").orEmpty())
