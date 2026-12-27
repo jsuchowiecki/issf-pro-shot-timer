@@ -161,7 +161,6 @@ class SessionPlayer(
             }
             dispatch(next.cue)
             cueIndex++
-            // Only now does the countdown know what it counts to; before, each phase began with a flash of 0.0.
             updateCountdown()
         }
     }
@@ -255,14 +254,19 @@ class SessionPlayer(
         }
     }
 
+    /** Phase and countdown change together, or the screen could draw a new phase with the old 0.0. */
     private fun setPhase(phase: RangePhase) {
-        _state.value = _state.value.copy(phase = phase, pausedFrom = null)
+        // The cue being dispatched is at cueIndex; the phase it starts lasts until the one after it.
+        _state.value = _state.value.copy(phase = phase, pausedFrom = null, phaseRemainingMs = msUntilCue(cueIndex + 1))
     }
 
     private fun updateCountdown() {
+        _state.value = _state.value.copy(phaseRemainingMs = msUntilCue(cueIndex))
+    }
+
+    private fun msUntilCue(index: Int): Long {
         val now = sessionNowMs()
-        val boundary = schedule.cues.getOrNull(cueIndex)?.atMs ?: now
-        _state.value = _state.value.copy(phaseRemainingMs = (boundary - now).coerceAtLeast(0))
+        return ((schedule.cues.getOrNull(index)?.atMs ?: now) - now).coerceAtLeast(0)
     }
 
     /**
