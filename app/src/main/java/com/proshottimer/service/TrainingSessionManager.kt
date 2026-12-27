@@ -431,8 +431,8 @@ class AudioHapticCueSink(
     override fun onTone(tone: WindowTone) {
         if (!settings.audioCues) return
         when (tone) {
-            WindowTone.OPEN -> engine.playTone(CueTones.OPEN_FREQ_HZ, CueTones.OPEN_MS, CueTones.AMPLITUDE)
-            WindowTone.CLOSE -> engine.playTone(CueTones.CLOSE_FREQ_HZ, CueTones.CLOSE_MS, CueTones.AMPLITUDE)
+            WindowTone.OPEN -> engine.playTone(CueTones.OPEN)
+            WindowTone.CLOSE -> engine.playTone(CueTones.CLOSE)
         }
     }
 
@@ -449,7 +449,7 @@ class AudioHapticCueSink(
     }
 
     override fun onPrep() {
-        if (settings.audioCues) engine.playTone(CueTones.PREP_FREQ_HZ, CueTones.PREP_MS, CueTones.AMPLITUDE * 0.6f)
+        if (settings.audioCues) engine.playTone(CueTones.PREP)
     }
 
     override fun onCommand(command: RangeCommand) {

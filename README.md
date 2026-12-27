@@ -130,7 +130,7 @@ audio output latency is device- and route-dependent.
 **Why Oboe, not MediaPlayer/SoundPool.** MediaPlayer has decoder spin-up and
 unbounded start latency; SoundPool gives no latency guarantees and re-mixes
 through a slow path on many devices. The Oboe output stream is opened once in
-low-latency/exclusive mode and cue tones are pre-synthesized PCM mixed in from
+low-latency/exclusive mode and cue tones (`CueTones`) are pre-synthesized PCM mixed in from
 the next callback — triggering a tone is one atomic store. Capture uses an
 Oboe input stream with the `Unprocessed` preset so AGC/noise suppression does
 not mangle muzzle-blast transients. If the native library is unavailable the
@@ -191,7 +191,7 @@ boundary: an onset is either in the window or OT.
 
 **Cue-tone blanking.** The phone's own open/close tones (and haptic buzz) fire
 exactly at the window boundaries and the microphone hears them as onsets. Since
-they fire at scheduled instants, sounds that start within 150 ms after each open
+they fire at scheduled instants, sounds that start within 230 ms after each open
 and 180 ms after each close are set aside (`CueToneBlanking`, applied only when
 audio or haptic cues are enabled; the raw data keeps them for audit). They are
 removed before anything else is decided, so a tone cannot hide the shot after

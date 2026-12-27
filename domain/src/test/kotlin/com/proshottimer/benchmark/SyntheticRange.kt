@@ -5,6 +5,7 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.tanh
 import kotlin.random.Random
 
 /** Everything here runs at the app's capture rate. */
@@ -146,6 +147,24 @@ internal class SyntheticRange(durationMs: Int, seed: Int) {
             add(start + i, level * env * sin(2 * PI * freqHz * i / RATE))
         }
         tail(atMs + lengthMs, level * room.tail, room.rt60s)
+    }
+
+    /**
+     * The start tone, shaped as CueTones.OPEN in the app: 60 ms at 2.1 kHz, 100 ms at 3.15 kHz, nearly square.
+     * [firstNote] is the level of the first note next to the second: small speakers favour some pitches.
+     */
+    fun startTone(atMs: Double, level: Double, room: Room, firstNote: Double = 1.0) {
+        val start = (atMs * RATE / 1000).toInt()
+        val change = RATE * 60 / 1000
+        val n = RATE * 160 / 1000
+        val fade = RATE / 500
+        var phase = 0.0
+        for (i in 0 until n) {
+            val env = minOf(1.0, i.toDouble() / fade, (n - i).toDouble() / fade)
+            add(start + i, level * (if (i < change) firstNote else 1.0) * env * tanh(3 * sin(phase)) / tanh(3.0))
+            phase += 2 * PI * (if (i < change) 2_100.0 else 3_150.0) / RATE
+        }
+        tail(atMs + 160, level * room.tail, room.rt60s)
     }
 
     /** What the microphone delivers: gain, then a hard limit at full scale. */

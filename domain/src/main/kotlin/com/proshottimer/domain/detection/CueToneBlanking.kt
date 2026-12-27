@@ -5,7 +5,7 @@ import com.proshottimer.domain.engine.WindowInfo
 /**
  * The phone's own cue tones (and haptic buzz) fire exactly at window open and
  * close, and the microphone hears them as onsets - an energy detector cannot
- * tell a 2.4 kHz beep from a shot. Since the tones fire at SCHEDULED instants,
+ * tell a beep from a shot. Since the tones fire at SCHEDULED instants,
  * we blank short intervals right after each boundary and drop onsets inside
  * them.
  *
@@ -21,8 +21,12 @@ import com.proshottimer.domain.engine.WindowInfo
  *    protection makes the tones inaudible and the screen is the real signal.
  */
 object CueToneBlanking {
-    /** Open tone is 80 ms; margin covers speaker ring-out and room echo. */
-    const val OPEN_BLANK_MS = 150L
+    /**
+     * Open tone is 160 ms. Its jump in pitch, 60 ms in, can sound like a second
+     * onset on a speaker that plays the higher note louder. The margin covers
+     * that on slow audio paths, plus ring-out and room echo.
+     */
+    const val OPEN_BLANK_MS = 230L
 
     /**
      * Close tone is 120 ms and the close buzz 120 ms, + margin. Kept as short as

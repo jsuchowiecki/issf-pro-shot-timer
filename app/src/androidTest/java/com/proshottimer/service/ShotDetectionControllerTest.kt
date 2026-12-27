@@ -3,6 +3,7 @@ package com.proshottimer.service
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.proshottimer.audio.AudioEngine
+import com.proshottimer.audio.Tone
 import com.proshottimer.domain.detection.DetectorConfig
 import com.proshottimer.domain.engine.CueSchedule
 import com.proshottimer.domain.engine.ScheduleBuilder
@@ -76,7 +77,7 @@ class ShotDetectionControllerTest {
 
         override fun openOutput() = true
         override fun closeOutput() {}
-        override fun playTone(freqHz: Float, durationMs: Int, amplitude: Float) {}
+        override fun playTone(tone: Tone) {}
         override fun outputLatencyMs(): Double? = null
         override fun stopCapture() {}
     }

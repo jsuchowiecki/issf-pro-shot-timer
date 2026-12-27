@@ -68,7 +68,7 @@ private fun live(name: String, seed: Int, s: LiveSetup) = Scenario(name) {
         if (s.cues) {
             val delay = range.between(10.0, 60.0)
             val tone = range.between(0.10, 0.35)
-            range.tone(w.openAtMs + delay, 2_400.0, 80, tone, s.room)
+            range.startTone(w.openAtMs + delay, tone, s.room)
             range.tone(w.closeAtMs + delay, 1_000.0, 120, tone, s.room)
         }
         val calm = SyntheticRange(2_000, seed * 1_000 + n + 500)
