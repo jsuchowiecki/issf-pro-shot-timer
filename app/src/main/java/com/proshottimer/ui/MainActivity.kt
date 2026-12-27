@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -101,5 +103,16 @@ private fun AppNav(nav: NavHostController = rememberNavController()) {
             SessionDetailScreen(nav, entry.arguments?.getString("sessionId")?.toLongOrNull() ?: 0L)
         }
         composable(Routes.SETTINGS) { SettingsScreen(nav) }
+    }
+
+    // A screen left in the middle of its opening animation can linger unseen, and its session with it.
+    // Whatever becomes of the screen, no session outlives the range destination.
+    val manager = appContainer().sessionManager
+    DisposableEffect(nav) {
+        val stopOutsideRange = NavController.OnDestinationChangedListener { _, destination, _ ->
+            if (destination.route != Routes.RANGE) manager.stop()
+        }
+        nav.addOnDestinationChangedListener(stopOutsideRange)
+        onDispose { nav.removeOnDestinationChangedListener(stopOutsideRange) }
     }
 }

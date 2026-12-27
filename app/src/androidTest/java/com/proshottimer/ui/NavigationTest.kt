@@ -1,6 +1,7 @@
 package com.proshottimer.ui
 
 import android.Manifest
+import android.os.Build
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -26,6 +27,8 @@ import com.proshottimer.domain.model.TrainingScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,7 +38,13 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class NavigationTest {
 
-    @get:Rule(order = 0) val microphone: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
+    /** All the range screen asks for, so that no system dialog covers it. */
+    @get:Rule(order = 0) val permissions: GrantPermissionRule = GrantPermissionRule.grant(
+        *listOfNotNull(
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= 33 },
+        ).toTypedArray(),
+    )
     @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
 
     private val programs get() = (rule.activity.application as App).container.programs
@@ -110,5 +119,53 @@ class NavigationTest {
         rule.onNodeWithText(text(R.string.review_discard)).performClick()
         rule.onNodeWithText(text(R.string.programs_new)).assertExists()
         assertEquals(before, runBlocking { programs.all().first() }.size)
+    }
+
+    private fun shown(id: Int) = rule.onAllNodesWithText(text(id)).fetchSemanticsNodes().isNotEmpty()
+
+    /** Home takes no taps until it has fully arrived, so the first one may have to be repeated. */
+    private fun goToTheLine() = rule.waitUntil(5_000) {
+        if (shown(R.string.home_repeat)) rule.onNodeWithText(text(R.string.home_repeat)).performClick()
+        shown(R.string.range_begin_series)
+    }
+
+    private fun leaveTheLine() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        if (shown(R.string.stop_confirm_end)) rule.onNodeWithText(text(R.string.stop_confirm_end)).performClick()
+        waitForText(text(R.string.home_repeat))
+    }
+
+    /** Each try leaves at another moment of the start: before, during and after the session is made. */
+    @Test
+    fun aSessionNeverOutlivesTheRangeScreen() {
+        val app = rule.activity.application as App
+        val manager = app.container.sessionManager
+        fun rows() = runBlocking { app.container.training.sessions().first() }.size
+        val before = rows()
+        goToTheLine()
+        leaveTheLine()
+        for (frames in 1..14) {
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithText(text(R.string.home_repeat)).performClick()
+            repeat(frames) { rule.mainClock.advanceTimeByFrame() }
+            rule.mainClock.autoAdvance = true
+            leaveTheLine()
+            Thread.sleep(100)
+            rule.waitForIdle()
+            assertFalse("Still running after leaving at frame $frames", manager.isActive)
+        }
+        rule.waitUntil(5_000) { rows() == before }
+    }
+
+    @Test
+    fun aSessionSurvivesARotation() {
+        val manager = (rule.activity.application as App).container.sessionManager
+        goToTheLine()
+        val player = manager.player
+        rule.activityRule.scenario.recreate()
+        waitForText(text(R.string.range_begin_series))
+        assertSame(player, manager.player)
+        rule.runOnUiThread { manager.stop() }
     }
 }

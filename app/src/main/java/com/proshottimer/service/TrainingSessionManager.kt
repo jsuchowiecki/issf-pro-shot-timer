@@ -33,11 +33,14 @@ import com.proshottimer.domain.model.IssfEvent
 import com.proshottimer.domain.model.SeriesSpec
 import com.proshottimer.domain.model.ShotSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A finished series waiting for review/correction on the post-series screen. */
 data class PendingSeries(
@@ -101,8 +104,16 @@ class TrainingSessionManager(
 
     val isActive: Boolean get() = player != null
 
+    /**
+     * Goes up with every [stop], and with every start that gets going. A start spans several
+     * database reads; one that was overtaken by a stop or by a newer start must not go on.
+     */
+    @Volatile
+    private var stops = 0
+
     /** @param micPermitted RECORD_AUDIO granted; false = cues-only mode. */
     suspend fun start(param: ScopeParam, micPermitted: Boolean) {
+        val stopsBefore = stops
         val timing = settingsRepo.timingConfig(settingsRepo.get(), param.event == IssfEvent.DRY_FIRE)
         val plan = SessionPlanner.plan(param.event, param.scope, timing.sightingSeries, timing.ruleset)
         startPlan(
@@ -110,6 +121,7 @@ class TrainingSessionManager(
             scopeLabel = param.encode(),
             dryFire = param.event == IssfEvent.DRY_FIRE,
             micPermitted = micPermitted,
+            stopsBefore = stopsBefore,
         )
     }
 
@@ -120,12 +132,13 @@ class TrainingSessionManager(
      * programs use the live-fire preset; noted in the README).
      */
     suspend fun startProgram(blocks: List<ScopeParam>, micPermitted: Boolean) {
+        val stopsBefore = stops
         // Programs are drills: no sighting series, but the rulebook edition still decides lengths.
         val ruleset = settingsRepo.timingConfig(settingsRepo.get(), forDryFire = false).ruleset
         val plans = blocks.map { b -> b to SessionPlanner.plan(b.event, b.scope, sighting = false, ruleset = ruleset) }
         val plan = plans.flatMap { (b, specs) -> specs.map { b.event to it } }
         val labels = plans.flatMap { (b, specs) -> specs.map { b.encode() } }
-        startPlan(plan, scopeLabel = null, dryFire = blocks.all { it.event == IssfEvent.DRY_FIRE }, micPermitted, labels)
+        startPlan(plan, scopeLabel = null, dryFire = blocks.all { it.event == IssfEvent.DRY_FIRE }, micPermitted, stopsBefore, labels)
     }
 
     private suspend fun startPlan(
@@ -133,10 +146,16 @@ class TrainingSessionManager(
         scopeLabel: String?,
         dryFire: Boolean,
         micPermitted: Boolean,
+        stopsBefore: Int,
         labels: List<String>? = null,
-    ) {
+    ) = withContext(NonCancellable + Dispatchers.Main.immediate) {
+        // On the main thread, where stop() is called too, so that a stop falls between two reads and not into
+        // the middle of opening the audio. Not cancellable: it ends at the checks below, never halfway.
+        val stored = settingsRepo.get()
+        if (stops != stopsBefore) return@withContext
         stop() // defensive: never two sessions at once
-        settings = settingsRepo.get()
+        val stopsNow = stops
+        settings = stored
         _abortReason.value = null
         seriesEvents = plan.map { it.first }
         seriesScopeLabels = labels ?: List(plan.size) { scopeLabel ?: "" }
@@ -167,7 +186,12 @@ class TrainingSessionManager(
         val det = ShotDetectionController(audioEngine, scope)
         detection = det
 
-        sessionDbId = trainingRepo.startSession(System.currentTimeMillis())
+        val sessionId = trainingRepo.startSession(System.currentTimeMillis())
+        if (stops != stopsNow) {
+            trainingRepo.closeSession(sessionId, System.currentTimeMillis())
+            return@withContext
+        }
+        sessionDbId = sessionId
         // A microphone-type foreground service without RECORD_AUDIO throws a
         // SecurityException on Android 14+; cues-only sessions use playback only.
         SessionForegroundService.start(context, withMicrophone = micPermitted)
@@ -307,7 +331,14 @@ class TrainingSessionManager(
         _abortReason.value = null
     }
 
+    /** Ends the session, if there is one, and any start still under way. */
     fun stop() {
+        stops++
+        tearDown()
+    }
+
+    private fun tearDown() {
+        if (player == null) return
         player?.stop()
         micWatch?.cancel()
         micWatch = null

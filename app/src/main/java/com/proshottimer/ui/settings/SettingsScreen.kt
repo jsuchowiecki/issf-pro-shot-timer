@@ -118,7 +118,8 @@ fun SettingsScreen(nav: NavHostController) {
     }
 
     fun update(transform: (SettingsEntity) -> SettingsEntity) {
-        scope.launch { container.settings.update(transform) }
+        // Not tied to this screen: a change made just before leaving it must still be stored.
+        container.appScope.launch { container.settings.update(transform) }
     }
 
     fun calibrateAmbient(dryFire: Boolean) = withMicrophone { allowed ->
@@ -393,11 +394,14 @@ fun SettingsScreen(nav: NavHostController) {
                     Choice(
                         selected = settings.language == code,
                         onClick = {
-                            update { it.copy(language = code) }
-                            AppCompatDelegate.setApplicationLocales(
-                                if (code == "system") LocaleListCompat.getEmptyLocaleList()
-                                else LocaleListCompat.forLanguageTags(code),
-                            )
+                            scope.launch {
+                                // Stored first: the new language restarts the screen, which reads the setting again.
+                                container.settings.update { it.copy(language = code) }
+                                AppCompatDelegate.setApplicationLocales(
+                                    if (code == "system") LocaleListCompat.getEmptyLocaleList()
+                                    else LocaleListCompat.forLanguageTags(code),
+                                )
+                            }
                         },
                         text = stringResource(labelRes),
                     )

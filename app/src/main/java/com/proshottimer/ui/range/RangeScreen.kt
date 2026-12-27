@@ -59,13 +59,16 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
     var confirmStop by remember { mutableStateOf(false) }
     var calibrationNudge by remember { mutableStateOf(false) }
 
+    // A screen that was left at once stays composed while it fades out, and must not start a session then.
+    fun inFront() = nav.currentDestination?.route == Routes.RANGE
+
     // "PROGRAM~<id>" runs a saved program; anything else is a ScopeParam code.
     suspend fun startSession(micPermitted: Boolean) {
         if (scopeCode.startsWith("PROGRAM~")) {
             val programId = scopeCode.removePrefix("PROGRAM~").toLongOrNull() ?: return
             val blocks = container.programs.blocks(programId).map { ScopeParam.decode(it.scopeCode) }
-            if (blocks.isNotEmpty()) manager.startProgram(blocks, micPermitted)
-        } else {
+            if (blocks.isNotEmpty() && inFront()) manager.startProgram(blocks, micPermitted)
+        } else if (inFront()) {
             manager.start(ScopeParam.decode(scopeCode), micPermitted)
         }
         started = true
