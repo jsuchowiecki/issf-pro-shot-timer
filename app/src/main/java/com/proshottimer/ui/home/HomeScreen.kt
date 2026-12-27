@@ -45,6 +45,7 @@ import com.proshottimer.ui.common.targetFor
 import com.proshottimer.ui.open
 import com.proshottimer.ui.theme.Ink
 import com.proshottimer.ui.theme.Space
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 
 /** One tap repeats the last drill; every event is one tap further. */
@@ -52,7 +53,9 @@ import kotlinx.coroutines.flow.map
 fun HomeScreen(nav: NavHostController) {
     val container = appContainer()
     // Null until the database has answered, so that a returning shooter never sees the first-run offer flash by.
-    val answer by remember { container.training.lastDrill().map { Answer(it) } }.collectAsState(initial = null)
+    // The main thread is where the app collects this anyway. A Compose test does not, and then sometimes misses it.
+    val answer by remember { container.training.lastDrill().map { Answer(it) } }
+        .collectAsState(initial = null, context = Dispatchers.Main.immediate)
 
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val sideBySide = maxWidth > maxHeight
