@@ -63,7 +63,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       # TimingAccuracyTest checks the +/-50 ms budget of a real phone; an emulator on a shared runner proves nothing about it.
       - name: Instrumented tests (database upgrades, session and detection)
-        uses: reactivecircus/android-emulator-runner@v2.37.0
+        uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: 34
           arch: x86_64
