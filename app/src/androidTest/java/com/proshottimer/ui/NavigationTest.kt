@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -134,6 +135,20 @@ class NavigationTest {
         rule.waitForIdle()
         if (shown(R.string.stop_confirm_end)) rule.onNodeWithText(text(R.string.stop_confirm_end)).performClick()
         waitForText(text(R.string.home_repeat))
+    }
+
+    /** Between two drills of a training session the shooter should not have to choose the same one again. */
+    @Test
+    fun theChosenDrillIsStillChosenAfterTheRange() {
+        open(R.string.event_rfpm)
+        open(R.string.scope_4s)
+        rule.onNodeWithText(text(R.string.scope_start)).performClick()
+        waitForText(text(R.string.range_begin_series))
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        if (shown(R.string.stop_confirm_end)) rule.onNodeWithText(text(R.string.stop_confirm_end)).performClick()
+        waitForText(text(R.string.scope_start))
+        rule.onNodeWithText(text(R.string.scope_4s)).assertIsSelected()
     }
 
     /** Each try leaves at another moment of the start: before, during and after the session is made. */

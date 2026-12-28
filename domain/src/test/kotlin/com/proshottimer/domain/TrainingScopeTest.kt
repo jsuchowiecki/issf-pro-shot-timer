@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** Section 18 "Training scope" acceptance tests. */
+/** Training scope acceptance tests. */
 class TrainingScopeTest {
 
     private val config = TimingConfig()

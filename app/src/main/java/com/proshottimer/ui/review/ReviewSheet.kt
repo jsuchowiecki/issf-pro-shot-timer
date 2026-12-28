@@ -54,8 +54,8 @@ import kotlin.math.roundToLong
 
 /**
  * Post-series screen: the verdict, the numbers behind it, and the shots, each of
- * which can be corrected. Detected shots are editable, never authoritative (spec
- * 4.3): everything shown recomputes from the edited set, and Save persists the
+ * which can be corrected. Detected shots are editable, never authoritative:
+ * everything shown recomputes from the edited set, and Save persists the
  * corrected data that all statistics derive from.
  *
  * Everything a correction needs sits in the lower part of the screen, where the
@@ -322,6 +322,9 @@ private fun Figures(pending: PendingSeries) {
 
 @Composable
 fun verdictText(verdict: Verdict, detected: Boolean = true): String = when (verdict) {
+    is Verdict.CleanNoRhythm -> stringResource(
+        if (verdict.shots == 1) R.string.verdict_clean_single else R.string.verdict_clean,
+    )
     is Verdict.CleanConsistent -> stringResource(R.string.verdict_clean_consistent)
     is Verdict.CleanButUneven -> stringResource(R.string.verdict_clean_uneven, formatSeconds(verdict.splitStdDevMs.roundToLong()))
     is Verdict.LateShot -> stringResource(
