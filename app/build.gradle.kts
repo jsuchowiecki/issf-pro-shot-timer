@@ -57,12 +57,30 @@ android {
             isMinifyEnabled = false
         }
     }
+
+    // The language can be changed inside the app, so an app bundle has to carry both.
+    bundle {
+        language { enableSplit = false }
+    }
+
+    lint {
+        warningsAsErrors = true
+        disable += setOf(
+            "GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi", // Dependabot's job
+            "ObsoleteSdkInt", // the launcher icon is not found in an unversioned mipmap-anydpi
+            "PluralsCandidate", // these sentences only appear with counts whose form does not change
+        )
+    }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
     implementation(project(":domain"))
 
-    // Low-latency audio: Oboe via prefab (see README for why not MediaPlayer/SoundPool).
+    // Low-latency audio: Oboe via prefab (see docs/ARCHITECTURE.md for why not MediaPlayer/SoundPool).
     // 1.10.0 ships 16 KB page-aligned prebuilts; 1.8.x predates that and fails
     // the compatibility check on 16 KB-page devices.
     implementation("com.google.oboe:oboe:1.10.0")

@@ -1,5 +1,6 @@
 package com.proshottimer.audio
 
+import android.annotation.SuppressLint
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -121,6 +122,8 @@ class JavaAudioEngine : AudioEngine {
 
     override fun outputLatencyMs(): Double? = null
 
+    // The range screen asks for the permission; a refusal, or one taken back later, ends in the catch below.
+    @SuppressLint("MissingPermission")
     override fun startCapture(): Boolean {
         val minBuf = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT)
         if (minBuf <= 0) return false

@@ -68,7 +68,13 @@ object Statistics {
         avgSplitMs = if (analysis.isComplete && analysis.splits.isNotEmpty()) analysis.splits.average() else null,
         splitStdDevMs = analysis.splitStdDevMs,
         firstShotReactionMs = analysis.firstShotReactionMs,
-        exposureReactionsMs = analysis.perExposure.mapNotNull { it.reactionMs },
+        // With one window there is one reaction, the one the review shows. After an early first shot it is
+        // undefined there, and the second shot must not stand in for it here.
+        exposureReactionsMs = if (analysis.perExposure.size == 1) {
+            listOfNotNull(analysis.firstShotReactionMs)
+        } else {
+            analysis.perExposure.mapNotNull { it.reactionMs }
+        },
         sessionId = sessionId,
     )
 

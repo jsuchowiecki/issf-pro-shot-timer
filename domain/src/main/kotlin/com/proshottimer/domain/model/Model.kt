@@ -3,7 +3,7 @@ package com.proshottimer.domain.model
 /**
  * ISSF ground truth: ISSF Pistol Rules, Edition 2025 (first print 12/2025),
  * in force since 1 January 2026. Rule numbers are cited next to each value.
- * These values must not be altered; see the spec table in the README. All
+ * These values must not be altered; see docs/RULES.md. All
  * durations are milliseconds. Values that changed between rulebook editions
  * live on [IssfRuleset] instead.
  */

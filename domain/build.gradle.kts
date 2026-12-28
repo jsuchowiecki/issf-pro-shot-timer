@@ -2,6 +2,16 @@
 // No Android imports allowed here — everything is unit-testable without an emulator.
 plugins {
     id("org.jetbrains.kotlin.jvm")
+    id("org.jetbrains.kotlinx.kover")
+}
+
+// ./gradlew :domain:koverHtmlReport for the report, :domain:koverVerify for the gate.
+kover {
+    reports {
+        verify {
+            rule("Line coverage of the rules, timing and detection logic") { minBound(90) }
+        }
+    }
 }
 
 kotlin {

@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -41,11 +42,12 @@ import com.proshottimer.ui.leave
 import com.proshottimer.ui.review.ReviewSheet
 import com.proshottimer.ui.theme.LocalRangePalette
 import com.proshottimer.ui.theme.RangeColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * The glanceable full-screen cue view. The color field IS the authoritative
- * timing signal (spec 4.1): red = closed, green = open, red + amber = READY.
+ * timing signal: red = closed, green = open. See [RangeField] for how it is drawn.
  */
 @Composable
 fun RangeScreen(nav: NavHostController, scopeCode: String) {
@@ -74,7 +76,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
         started = true
     }
 
-    // Mic denial degrades to cues-only, never blocks (spec 7). Notification
+    // Mic denial degrades to cues-only, never blocks. Notification
     // permission (13+) rides along so the foreground-service chip is visible;
     // its result gates nothing.
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -104,7 +106,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
         if (!started && !permissionAsked) {
             permissionAsked = true
             // Dry-fire without a calibrated ambient floor floods the review with
-            // false onsets - nudge once per uncalibrated state (spec 7).
+            // false onsets - nudge once per uncalibrated state.
             val isDryFire = !scopeCode.startsWith("PROGRAM~") &&
                 ScopeParam.decode(scopeCode).event == IssfEvent.DRY_FIRE
             if (isDryFire && !container.settings.get().dryCalibrated) {
@@ -194,7 +196,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
     // shortly after the last review closes, so a check at close time misses.)
     LaunchedEffect(state.phase) {
         if (state.phase == RangePhase.DONE) {
-            kotlinx.coroutines.delay(1_200)
+            delay(1_200)
             nav.leave(Routes.RANGE)
         }
     }
@@ -240,7 +242,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
             onStop = { nav.leave(Routes.RANGE) },
         )
 
-        // Post-series feedback + correction, sharing the screen (spec 11).
+        // Post-series feedback + correction, sharing the screen.
         pending?.let { p ->
             ReviewSheet(
                 pending = p,
@@ -250,6 +252,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
                 },
             )
         }
+        AfterReviewGuard(reviewing = pending != null)
 
         abortReason?.let { reason ->
             AlertDialog(
@@ -270,6 +273,32 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
     }
     }
 }
+
+/**
+ * Swallows touches for a moment after the review has closed. Its buttons sit where Advance and
+ * Stop appear next, and the second tap of a double tap on Save used to skip the whole rest.
+ */
+@Composable
+internal fun AfterReviewGuard(reviewing: Boolean) {
+    var guarding by remember { mutableStateOf(false) }
+    LaunchedEffect(reviewing) {
+        if (reviewing) {
+            guarding = true
+        } else if (guarding) {
+            delay(AFTER_REVIEW_GUARD_MS)
+            guarding = false
+        }
+    }
+    if (guarding && !reviewing) {
+        Box(
+            Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+            },
+        )
+    }
+}
+
+internal const val AFTER_REVIEW_GUARD_MS = 700L
 
 /** Windows at least this long show Advance while open (STP 150 s, precision). */
 private const val ADVANCE_MIN_WINDOW_MS = 20_000L

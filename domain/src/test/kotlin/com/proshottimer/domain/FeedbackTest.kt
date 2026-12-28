@@ -37,6 +37,19 @@ class FeedbackTest {
     }
 
     @Test
+    fun `consistency is only claimed from three shots up`() {
+        for (count in 1..3) {
+            val s = schedule(IssfEvent.RFPM, TrainingScope.Custom(windowMs = 6_000, expectedShots = count, reps = 1))
+            val shots = List(count) { s.windows[0].openAtMs + 1_000 + it * 1_000L }
+            val v = FeedbackComputer.compute(
+                s.series[0].spec, SeriesAnalyzer.analyze(s.series[0].spec, s.windowsForSeries(0), shots),
+            ).verdict
+            val expected = if (count < 3) Verdict.CleanNoRhythm(count) else Verdict.CleanConsistent(0.0)
+            assertEquals(expected, v, "$count shots")
+        }
+    }
+
+    @Test
     fun `late shot verdict names the shot and how late it was`() {
         val s = schedule(IssfEvent.RFPM, TrainingScope.IsolatedSeries(SeriesKind.RFPM_4, 1))
         val open = s.windows[0].openAtMs

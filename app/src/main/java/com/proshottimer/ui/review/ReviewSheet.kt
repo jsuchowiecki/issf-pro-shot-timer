@@ -17,11 +17,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -31,6 +29,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.proshottimer.R
 import com.proshottimer.data.repo.CorrectedShot
 import com.proshottimer.domain.analysis.ShotPlacement
@@ -49,13 +48,15 @@ import com.proshottimer.ui.common.formatThousandths
 import com.proshottimer.ui.common.seriesLabel
 import com.proshottimer.ui.theme.Ink
 import com.proshottimer.ui.theme.Space
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToLong
 
 /**
  * Post-series screen: the verdict, the numbers behind it, and the shots, each of
- * which can be corrected. Detected shots are editable, never authoritative (spec
- * 4.3): everything shown recomputes from the edited set, and Save persists the
+ * which can be corrected. Detected shots are editable, never authoritative:
+ * everything shown recomputes from the edited set, and Save persists the
  * corrected data that all statistics derive from.
  *
  * Everything a correction needs sits in the lower part of the screen, where the
@@ -67,72 +68,69 @@ fun ReviewSheet(
     manager: TrainingSessionManager,
     onClosed: () -> Unit,
 ) {
-    var current by remember(pending.seriesIndex) { mutableStateOf(pending) }
-    var selected by remember(pending.seriesIndex) { mutableIntStateOf(-1) }
+    val draft = viewModel<ReviewDraftHolder>().of(pending)
     val scope = rememberCoroutineScope()
 
     // Undo history of shot sets. Deleting a real shot by accident is easy with
     // gloves on, and recompute() is pure, so snapshots make every edit reversible.
-    val undoStack = remember(pending.seriesIndex) {
-        mutableStateListOf<Pair<List<CorrectedShot>, List<CorrectedShot>>>()
-    }
+    val undoStack = draft.undoStack
 
     fun pushUndo() {
-        undoStack.add(current.corrected to current.uncertain)
+        undoStack.add(draft.current.corrected to draft.current.uncertain)
         if (undoStack.size > MAX_UNDO) undoStack.removeAt(0)
     }
 
     fun edit(shots: List<CorrectedShot>) {
-        current = manager.recompute(current, shots)
-        if (selected >= shots.size) selected = shots.size - 1
+        draft.current = manager.recompute(draft.current, shots)
+        if (draft.selected >= shots.size) draft.selected = shots.size - 1
     }
 
     /** Moves a shot, keeping it selected even if it passes its neighbour, and returns its new number. */
     fun move(index: Int, toMs: Long): Int {
-        val moved = current.corrected[index].copy(offsetMs = toMs, source = ShotSource.ADJUSTED)
-        val others = current.corrected.filterIndexed { i, _ -> i != index }
+        val moved = draft.current.corrected[index].copy(offsetMs = toMs, source = ShotSource.ADJUSTED)
+        val others = draft.current.corrected.filterIndexed { i, _ -> i != index }
         val at = others.count { it.offsetMs <= toMs }
         edit(others.take(at) + moved + others.drop(at))
-        selected = at
+        draft.selected = at
         return at
     }
 
     /** Answers the question about uncertain sounds: the shooter's own shots, or somebody else's. */
     fun settle(sounds: List<CorrectedShot>, mine: Boolean) {
         pushUndo()
-        selected = -1
-        current = current.copy(uncertain = current.uncertain - sounds.toSet())
-        if (mine) edit(current.corrected + sounds)
+        draft.selected = -1
+        draft.current = draft.current.copy(uncertain = draft.current.uncertain - sounds.toSet())
+        if (mine) edit(draft.current.corrected + sounds)
     }
 
     fun add() {
         // Never on top of an existing shot, and selected, so it can be moved at once.
-        val zero = current.windows.first().openAtMs
-        val offset = ShotPlacement.nextAddedShotMs(current.windows, current.corrected.map { it.offsetMs + zero }) - zero
+        val zero = draft.current.windows.first().openAtMs
+        val offset = ShotPlacement.nextAddedShotMs(draft.current.windows, draft.current.corrected.map { it.offsetMs + zero }) - zero
         pushUndo()
-        edit(current.corrected + CorrectedShot(offset, ShotSource.ADDED, isLate = false))
-        selected = current.corrected.indexOfFirst { it.offsetMs == offset }
+        edit(draft.current.corrected + CorrectedShot(offset, ShotSource.ADDED, isLate = false))
+        draft.selected = draft.current.corrected.indexOfFirst { it.offsetMs == offset }
     }
 
     fun undo() {
         val (shots, uncertain) = undoStack.removeAt(undoStack.lastIndex)
-        selected = -1
-        current = current.copy(uncertain = uncertain)
+        draft.selected = -1
+        draft.current = draft.current.copy(uncertain = uncertain)
         edit(shots)
     }
 
     val verdict = verdictText(
-        current.feedback.verdict,
+        draft.current.feedback.verdict,
         // Shots added by hand were not detected, so the sentence must not say so.
-        detected = current.micWasAvailable && current.corrected.none { it.source == ShotSource.ADDED },
+        detected = draft.current.micWasAvailable && draft.current.corrected.none { it.source == ShotSource.ADDED },
     )
 
     val summary = @Composable {
-        Summary(current, verdict)
+        Summary(draft.current, verdict)
         ShotTimeline(
-            pending = current,
-            selected = selected,
-            onSelect = { selected = it },
+            pending = draft.current,
+            selected = draft.selected,
+            onSelect = { draft.selected = it },
             // One snapshot per drag gesture, not per pointer delta.
             onMoveStart = ::pushUndo,
             onMove = ::move,
@@ -141,22 +139,22 @@ fun ReviewSheet(
     }
     val shots = @Composable {
         ShotList(
-            pending = current,
-            selected = selected,
-            onSelect = { selected = if (it == selected) -1 else it },
+            pending = draft.current,
+            selected = draft.selected,
+            onSelect = { draft.selected = if (it == draft.selected) -1 else it },
             onNudge = { index, byMs ->
                 pushUndo()
-                move(index, current.corrected[index].offsetMs + byMs)
+                move(index, draft.current.corrected[index].offsetMs + byMs)
             },
             onDelete = { index ->
                 pushUndo()
-                selected = -1
-                edit(current.corrected.filterIndexed { i, _ -> i != index })
+                draft.selected = -1
+                edit(draft.current.corrected.filterIndexed { i, _ -> i != index })
             },
             onSettle = ::settle,
         )
         // Only meaningful when the microphone actually listened.
-        if (current.micWasAvailable) {
+        if (draft.current.micWasAvailable) {
             Text(
                 stringResource(R.string.review_detection_limits),
                 style = MaterialTheme.typography.bodySmall,
@@ -166,22 +164,21 @@ fun ReviewSheet(
         }
     }
 
-    var confirmDiscard by remember(pending.seriesIndex) { mutableStateOf(false) }
-    // Saving takes a moment; a second tap in it would store the series twice.
-    var closing by remember(pending.seriesIndex) { mutableStateOf(false) }
+    var confirmDiscard by rememberSaveable(pending.seriesIndex) { mutableStateOf(false) }
 
     fun discard() {
-        if (closing) return
-        closing = true
+        if (draft.closing) return
+        draft.closing = true
         manager.closeReview()
         onClosed()
     }
 
     fun save() {
-        if (closing) return
-        closing = true
+        if (draft.closing) return
+        draft.closing = true
         scope.launch {
-            manager.saveReviewed(current, verdict)
+            // To the end, even if the screen is recreated meanwhile: half a save would be saved again.
+            withContext(NonCancellable) { manager.saveReviewed(draft.current, verdict) }
             onClosed()
         }
     }
@@ -226,13 +223,13 @@ fun ReviewSheet(
                         SecondaryButton(
                             stringResource(R.string.review_discard),
                             // An empty series is nothing to lose.
-                            { if (current.corrected.isEmpty() && current.uncertain.isEmpty()) discard() else confirmDiscard = true },
-                            Modifier.weight(1f), enabled = !closing,
+                            { if (draft.current.corrected.isEmpty() && draft.current.uncertain.isEmpty()) discard() else confirmDiscard = true },
+                            Modifier.weight(1f), enabled = !draft.closing,
                         )
                     }
                 }
                 val save = @Composable { m: Modifier ->
-                    PrimaryButton(stringResource(R.string.review_save), ::save, m, enabled = !closing, minHeight = if (wide) Space.touch else 72.dp)
+                    PrimaryButton(stringResource(R.string.review_save), ::save, m, enabled = !draft.closing, minHeight = if (wide) Space.touch else 72.dp)
                 }
                 if (wide) {
                     Row(
@@ -322,6 +319,9 @@ private fun Figures(pending: PendingSeries) {
 
 @Composable
 fun verdictText(verdict: Verdict, detected: Boolean = true): String = when (verdict) {
+    is Verdict.CleanNoRhythm -> stringResource(
+        if (verdict.shots == 1) R.string.verdict_clean_single else R.string.verdict_clean,
+    )
     is Verdict.CleanConsistent -> stringResource(R.string.verdict_clean_consistent)
     is Verdict.CleanButUneven -> stringResource(R.string.verdict_clean_uneven, formatSeconds(verdict.splitStdDevMs.roundToLong()))
     is Verdict.LateShot -> stringResource(

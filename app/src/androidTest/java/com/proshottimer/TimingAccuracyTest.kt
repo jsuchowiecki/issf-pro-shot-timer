@@ -26,7 +26,7 @@ import org.junit.runner.RunWith
 import kotlin.math.abs
 
 /**
- * Section 18 "Timing accuracy": the actual open-to-close duration of a window,
+ * The actual open-to-close duration of a window,
  * measured on the device against elapsedRealtimeNanos, must be within +/-50 ms
  * of nominal. Uses a 4 s RFPM window (the tightest ISSF live window) with the
  * load phase disabled to keep the test fast.
@@ -83,7 +83,7 @@ class TimingAccuracyTest {
 
     @Test
     fun bluetoothAudioLeadDoesNotMoveWindowBoundaries() = runBlocking {
-        // Spec 4.2: audio compensation must never shift the schedule. The lead
+        // Audio compensation must never shift the schedule. The lead
         // fires the tone early; the visual open/close instants stay put.
         val config = TimingConfig(loadPhaseEnabled = false, readyIntervalMs = 1_000)
         val schedule = ScheduleBuilder.build(

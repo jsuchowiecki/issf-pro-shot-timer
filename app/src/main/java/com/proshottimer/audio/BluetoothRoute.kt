@@ -1,5 +1,6 @@
 package com.proshottimer.audio
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -34,6 +35,7 @@ class BluetoothRoute(context: Context) {
     }
 
     private companion object {
+        @SuppressLint("InlinedApi") // Android before 12 never reports the two BLE types
         val BLUETOOTH = setOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO,

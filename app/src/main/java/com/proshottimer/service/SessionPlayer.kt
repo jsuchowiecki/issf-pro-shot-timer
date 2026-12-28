@@ -70,7 +70,7 @@ sealed class PlayerEvent {
     /** A series finished; the UI should show feedback + correction for it. */
     data class SeriesFinished(val seriesIndex: Int, val windows: List<WindowInfo>) : PlayerEvent()
     data object SessionFinished : PlayerEvent()
-    /** Loud, clean failure - never a silently corrupted result (spec 17). */
+    /** Loud, clean failure - never a silently corrupted result. */
     data class Aborted(val reasonKey: String) : PlayerEvent()
 }
 

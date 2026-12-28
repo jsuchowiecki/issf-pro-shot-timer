@@ -104,6 +104,8 @@
     <string name="metric_time_used">Time used</string>
     <string name="metric_reaction_spread">Reaction spread</string>
     <string name="metric_miss">no shot</string>
+    <string name="verdict_clean_single">Shot in window</string>
+    <string name="verdict_clean">All shots in window</string>
     <string name="verdict_clean_consistent">All shots in window, splits consistent</string>
     <string name="verdict_clean_uneven">All shots in window, uneven rhythm (SD %1$s)</string>
     <string name="verdict_late">Shot %1$d OT by %2$s</string>
@@ -154,6 +156,9 @@
     <string name="settings_title">Settings</string>
     <string name="settings_detection">Shot detection</string>
     <string name="settings_sensitivity_hint">Higher sensitivity hears quieter shots but raises false positives. Calibrate in the actual room and correct after each series.</string>
+    <!-- Read out by screen readers, which add the value themselves. -->
+    <string name="settings_mic_sensitivity_name">Live-fire sensitivity</string>
+    <string name="settings_dry_sensitivity_name">Dry-fire sensitivity</string>
     <string name="settings_mic_sensitivity">Live-fire sensitivity: %1$d%%</string>
     <string name="settings_dry_sensitivity">Dry-fire sensitivity: %1$d%%</string>
     <string name="settings_calibrate_live">Calibrate ambient (live)</string>

@@ -46,8 +46,21 @@ class DryFireTest {
         // The user resolves this in correction: keeping only the real click yields a clean result.
         val corrected = SeriesAnalyzer.analyze(s.series[0].spec, s.windowsForSeries(0), listOf(open + 950))
         val cf = FeedbackComputer.compute(s.series[0].spec, corrected)
-        assertTrue(cf.verdict is Verdict.CleanConsistent)
+        assertEquals(Verdict.CleanNoRhythm(1), cf.verdict, "One shot has no splits to call consistent")
         assertEquals(950L, corrected.firstShotReactionMs, "Release time is the single-shot reaction")
+    }
+
+    @Test
+    fun `a click before the window opens is early, not clean`() {
+        val plan = SessionPlanner.plan(IssfEvent.DRY_FIRE, TrainingScope.DryFire(4_000, reps = 1))
+        val s = ScheduleBuilder.build(plan, config)
+        val open = s.windows[0].openAtMs
+        fun verdict(at: Long) = FeedbackComputer.compute(
+            s.series[0].spec, SeriesAnalyzer.analyze(s.series[0].spec, s.windowsForSeries(0), listOf(at)),
+        ).verdict
+
+        assertEquals(Verdict.EarlyShot(1, 1), verdict(open - 1))
+        assertEquals(Verdict.CleanNoRhythm(1), verdict(open), "The open instant itself is in the window")
     }
 
     @Test

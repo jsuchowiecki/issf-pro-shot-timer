@@ -8,6 +8,9 @@ import com.proshottimer.domain.model.SeriesSpec
  * the UI layer maps each case to a localized resource (EN/PL).
  */
 sealed class Verdict {
+    /** Every expected shot in the window, but too few of them (1 or 2) to speak of a rhythm. */
+    data class CleanNoRhythm(val shots: Int) : Verdict()
+
     /** All expected shots in the window with consistent splits. */
     data class CleanConsistent(val splitStdDevMs: Double) : Verdict()
 
@@ -20,8 +23,10 @@ sealed class Verdict {
      */
     data class CleanSlowFire(val totalTimeUsedMs: Long?) : Verdict()
 
-    /** All shots present, at least one after the close. */
-    /** [withinEstTolerance]: an EST would still have recorded the shot (see AnalyzedShot). */
+    /**
+     * All shots present, at least one after the close. [withinEstTolerance]: an EST
+     * would still have recorded the shot (see AnalyzedShot).
+     */
     data class LateShot(val shotNumber: Int, val lateByMs: Long, val withinEstTolerance: Boolean = false) : Verdict()
 
     /** All shots present, at least one before the open. */
@@ -96,7 +101,8 @@ object FeedbackComputer {
                 a.shotCount == 0 -> Verdict.NoShotDetected
                 a.shotCount > 1 -> Verdict.DryFireMultipleOnsets(a.shotCount)
                 a.shots[0].isLate -> Verdict.LateShot(1, a.shots[0].lateByMs, a.shots[0].withinEstTolerance)
-                else -> Verdict.CleanConsistent(0.0)
+                a.shots[0].isEarly -> Verdict.EarlyShot(1, -a.shots[0].offsetFromOpenMs)
+                else -> Verdict.CleanNoRhythm(1)
             }
         }
         if (a.shotCount < a.expectedShots) {
@@ -123,7 +129,7 @@ object FeedbackComputer {
 
         val sd = a.splitStdDevMs
         return when {
-            sd == null -> Verdict.CleanConsistent(0.0) // single-shot custom windows
+            sd == null -> Verdict.CleanNoRhythm(a.shotCount) // custom windows of one or two shots
             sd <= CONSISTENT_SPLIT_STDDEV_MS -> Verdict.CleanConsistent(sd)
             else -> Verdict.CleanButUneven(sd)
         }

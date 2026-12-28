@@ -69,7 +69,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         // Backgrounded mid-session: abort an open window loudly, pause otherwise.
-        // Never silently keep timing a window nobody can see (spec 17).
+        // Never silently keep timing a window nobody can see.
         if (!isChangingConfigurations) container.sessionManager.onAppBackgrounded()
     }
 }

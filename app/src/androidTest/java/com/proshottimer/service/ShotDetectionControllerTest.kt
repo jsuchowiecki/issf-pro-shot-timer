@@ -42,7 +42,7 @@ class ShotDetectionControllerTest {
         private var delivered = 0L
         private var skipped = 0L
 
-        fun bang() { bangsAtNanos += SystemClock.elapsedRealtimeNanos() }
+        fun bang(inMs: Long = 0) { bangsAtNanos += SystemClock.elapsedRealtimeNanos() + inMs * 1_000_000 }
 
         override fun startCapture(): Boolean {
             if (!canStart) return false
@@ -119,6 +119,15 @@ class ShotDetectionControllerTest {
         assertEquals("Timed out waiting for $phase", phase, player.state.value.phase)
     }
 
+    /**
+     * A bang exactly [offsetMs] after the open of [series]. Computed from the schedule, not slept until: on a busy
+     * machine a sleep overruns, and the test would then blame the detector for its own lateness.
+     */
+    private fun bangInWindow(series: Int, offsetMs: Long) {
+        val nowMs = checkNotNull(player.toSessionMs(player.realElapsedMs())) { "The timeline is waiting" }
+        mic.bang(inMs = schedule.windowsForSeries(series).first().openAtMs + offsetMs - nowMs)
+    }
+
     /** Shots of [series], ms after its first window opened. */
     private suspend fun heardIn(series: Int): List<Long> {
         detection.awaitHeard(player.realElapsedMs())
@@ -140,8 +149,7 @@ class ShotDetectionControllerTest {
         // When: the series runs and the shooter fires once, 1 s into the window
         player.beginSeries()
         waitFor(RangePhase.OPEN)
-        delay(1_000)
-        mic.bang()
+        bangInWindow(0, 1_000)
         waitFor(RangePhase.REVIEW)
 
         // Then: that shot is the only one heard
@@ -157,8 +165,7 @@ class ShotDetectionControllerTest {
         repeat(4) { mic.bang(); delay(500) }
         player.resume()
         waitFor(RangePhase.OPEN)
-        delay(1_500)
-        mic.bang()
+        bangInWindow(1, 1_500)
         waitFor(RangePhase.REVIEW)
 
         // Then: again only the shooter's own shot counts
@@ -171,10 +178,9 @@ class ShotDetectionControllerTest {
         waitFor(RangePhase.ARMED)
         player.beginSeries()
         waitFor(RangePhase.OPEN)
+        bangInWindow(0, 2_000)
         delay(500)
         mic.skipFrames = 48_000 / 5 // 200 ms
-        delay(1_500)
-        mic.bang()
         waitFor(RangePhase.REVIEW)
 
         assertNear(2_000, heardIn(0).single())
@@ -189,8 +195,7 @@ class ShotDetectionControllerTest {
         player.beginSeries()
         waitFor(RangePhase.OPEN)
         mic.failed = true
-        delay(1_500)
-        mic.bang()
+        bangInWindow(0, 1_500)
         waitFor(RangePhase.REVIEW)
 
         assertNear(1_500, heardIn(0).single())

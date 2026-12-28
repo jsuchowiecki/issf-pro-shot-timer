@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,10 +101,12 @@ private fun optionsFor(event: IssfEvent): List<Option> = when (event) {
 fun ScopePickerScreen(nav: NavHostController, eventName: String) {
     val event = remember(eventName) { IssfEvent.valueOf(eventName) }
     val options = remember(event) { optionsFor(event) }
-    var selected by remember { mutableStateOf(options.first()) }
-    var reps by remember { mutableIntStateOf(defaultReps(options.first(), event)) }
-    var customSeconds by remember { mutableStateOf("5") }
-    var customShots by remember { mutableStateOf("5") }
+    // Saveable: coming back from the range, the same drill is still chosen.
+    var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
+    val selected = options[selectedIndex]
+    var reps by rememberSaveable { mutableIntStateOf(defaultReps(options.first(), event)) }
+    var customSeconds by rememberSaveable { mutableStateOf("5") }
+    var customShots by rememberSaveable { mutableStateOf("5") }
     // Null while a custom value can't be read; START waits for it.
     val scope = buildScope(event, selected, reps, customSeconds, customShots)
 
@@ -111,9 +114,9 @@ fun ScopePickerScreen(nav: NavHostController, eventName: String) {
         ScreenTitle(eventTitle(event), onBack = { nav.back() })
         val list = @Composable { modifier: Modifier ->
             Column(modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                options.forEach { option ->
-                    OptionRow(stringResource(option.labelRes), selected == option) {
-                        selected = option
+                options.forEachIndexed { index, option ->
+                    OptionRow(stringResource(option.labelRes), index == selectedIndex) {
+                        selectedIndex = index
                         reps = defaultReps(option, event)
                     }
                 }

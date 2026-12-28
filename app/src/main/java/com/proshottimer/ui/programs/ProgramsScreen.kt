@@ -136,7 +136,7 @@ private data class DraftBlock(val scope: ScopeParam, val restMs: Long = 60_000)
 
 /**
  * Deliberately minimal builder: pick event + series kind + reps per block,
- * reorder with up/down, remove, save. Nothing a block doesn't need (spec 12).
+ * reorder with up/down, remove, save. Nothing a block doesn't need.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

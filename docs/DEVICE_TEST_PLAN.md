@@ -98,7 +98,7 @@ produce a wrong result.
 | 3 | Screen-lock attempt | mid-window | FLAG_KEEP_SCREEN_ON prevents timeout; manual power press aborts like backgrounding. |
 | 4 | Bluetooth connect/disconnect | mid-series | Warning banner toggles; window boundaries unchanged (verify vs a stopwatch video). |
 | 4b | Bluetooth headphones on or off, early sound set | mid-series | The next tone comes from the device in use. From the phone's speaker it is not early. |
-| 5 | Low battery / Doze | 300 s Precision window | Foreground service + wake lock keep the timer exact; verify final duration. |
+| 5 | Low battery / Doze | 240 s Precision window | Foreground service + wake lock keep the timer exact; verify final duration. |
 | 6 | Audio focus loss (other app plays) | mid-window | Same as call: abort loudly. |
 | 7 | Background + resume | during rest | Session pauses; resume continues with correct remaining rest. |
 | 8 | Pause/Resume | any phase | Countdown freezes and resumes; subsequent windows still nominal length. |
