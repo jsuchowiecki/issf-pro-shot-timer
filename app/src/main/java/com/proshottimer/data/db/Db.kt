@@ -187,6 +187,24 @@ interface SessionDao {
     fun allWithCounts(): Flow<List<SessionWithCount>>
     @Query("SELECT * FROM sessions WHERE id = :id") suspend fun byId(id: Long): SessionEntity?
     @Query("DELETE FROM sessions WHERE id = :id") suspend fun delete(id: Long)
+    @Query(
+        "DELETE FROM sessions WHERE endedAtEpochMs IS NULL AND startedAtEpochMs < :beforeEpochMs " +
+            "AND id NOT IN (SELECT sessionId FROM series_results)",
+    )
+    suspend fun deleteEmptyOpen(beforeEpochMs: Long)
+    @Query(
+        "UPDATE sessions SET endedAtEpochMs = " +
+            "(SELECT MAX(recordedAtEpochMs) FROM series_results WHERE sessionId = sessions.id) " +
+            "WHERE endedAtEpochMs IS NULL AND startedAtEpochMs < :beforeEpochMs",
+    )
+    suspend fun endOpenAtLastSeries(beforeEpochMs: Long)
+
+    /** Ends what a killed process left open. */
+    @Transaction
+    suspend fun closeInterrupted(beforeEpochMs: Long) {
+        deleteEmptyOpen(beforeEpochMs)
+        endOpenAtLastSeries(beforeEpochMs)
+    }
 }
 
 @Dao

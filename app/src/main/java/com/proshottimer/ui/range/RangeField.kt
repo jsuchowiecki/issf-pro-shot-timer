@@ -94,6 +94,9 @@ internal fun RangeField(
 
     CompositionLocalProvider(LocalContentColor provides if (open) palette.onOpen else palette.onCue) {
         BoxWithConstraints(Modifier.fillMaxSize().background(field).testTag("range_field")) {
+            // The review covers this phase. It closes a few frames before the rest begins, and
+            // "REVIEW 0.0" would flash up in between.
+            if (phase == RangePhase.REVIEW) return@BoxWithConstraints
             val wide = maxWidth > maxHeight
             val frame = if (wide) 16.dp else 24.dp
             // The field and its frame run under the system bars; only the content keeps clear of them.

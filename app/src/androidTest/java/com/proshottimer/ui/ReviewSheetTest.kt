@@ -1,6 +1,7 @@
 package com.proshottimer.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -45,7 +47,11 @@ class ReviewSheetTest {
 
     private fun text(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
 
-    private fun show(shots: List<Long>, uncertain: List<Long> = emptyList()) {
+    private fun show(
+        shots: List<Long>,
+        uncertain: List<Long> = emptyList(),
+        setContent: (@Composable () -> Unit) -> Unit = { rule.setContent(it) },
+    ) {
         val spec = SeriesSpec.rfpm(6_000)
         val windows = listOf(WindowInfo(0, 0, 0, openAtMs = 0, closeAtMs = 6_000, afterEndAtMs = 7_000, expectedShots = 5))
         val analysis = SeriesAnalyzer.analyze(spec, windows, shots)
@@ -56,7 +62,7 @@ class ReviewSheetTest {
             uncertain = uncertain.map { CorrectedShot(it, ShotSource.DETECTED, isLate = false) },
             feedback = FeedbackComputer.compute(spec, analysis), micWasAvailable = true,
         )
-        rule.setContent { ProShotTimerTheme { ReviewSheet(pending, app.container.sessionManager) { closed++ } } }
+        setContent { ProShotTimerTheme { ReviewSheet(pending, app.container.sessionManager) { closed++ } } }
     }
 
     private fun shot(number: Int) = rule.onNodeWithTag("shot_$number", useUnmergedTree = false).performScrollTo()
@@ -77,6 +83,25 @@ class ReviewSheetTest {
         rule.onNodeWithText(text(R.string.review_undo)).performClick()
         rule.onNodeWithText("%.3f".format(2.000)).assertExists()
         rule.onNodeWithText(text(R.string.review_undo)).assertIsNotEnabled()
+    }
+
+    /** Dark mode or another text size recreates the screen in the middle of a review. */
+    @Test
+    fun correctionsSurviveARecreatedScreen() {
+        val restoration = StateRestorationTester(rule)
+        show(listOf(1_000, 2_100, 3_300, 4_600), uncertain = listOf(5_900), setContent = { restoration.setContent(it) })
+        rule.onNodeWithText(text(R.string.review_uncertain_mine)).performScrollTo().performClick()
+        shot(3).performClick()
+        rule.onNodeWithText(text(R.string.review_delete_shot)).performScrollTo().performClick()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        rule.onNodeWithText("%.3f".format(3.300)).assertDoesNotExist()
+        rule.onNodeWithText("%.3f".format(5.900)).assertExists()
+        rule.onNodeWithText(text(R.string.review_undo)).performClick()
+        rule.onNodeWithText("%.3f".format(3.300)).assertExists()
+        rule.onNodeWithText(text(R.string.review_undo)).performClick()
+        rule.onNodeWithText(text(R.string.review_uncertain_mine)).assertExists()
     }
 
     /** The gesture used to end at the first edit it made, and to take over the neighbour it passed. */

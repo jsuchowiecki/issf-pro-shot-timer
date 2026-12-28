@@ -33,6 +33,8 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        val startedAt = System.currentTimeMillis()
+        container.appScope.launch { container.training.closeInterruptedSessions(startedAt) }
         container.appScope.launch { container.programs.seedBuiltInsIfNeeded() }
     }
 }

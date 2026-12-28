@@ -140,6 +140,12 @@ class TrainingRepository(private val db: AppDatabase) {
     }
 
     /**
+     * Android can kill the app in the middle of a session, which then stays "in progress" for ever.
+     * Such a session ends with its last saved series, or goes away if it has none.
+     */
+    suspend fun closeInterruptedSessions(processStartEpochMs: Long) = db.sessions().closeInterrupted(processStartEpochMs)
+
+    /**
      * Persists one fired series. All offsets are series-local: 0 = first window
      * open. Raw detections and the corrected set are stored as distinct rows so
      * audits can diff them.

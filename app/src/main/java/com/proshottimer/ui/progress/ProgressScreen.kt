@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +80,8 @@ fun ProgressScreen(nav: NavHostController) {
     val format = remember(locale) { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Up here and saveable, so that it is still chosen after a look at one of the sessions.
+    var chosenKind by rememberSaveable { mutableStateOf<SeriesKind?>(null) }
     var exported by remember { mutableStateOf<Int?>(null) }
     // The shooter picks the place; the app itself sends nothing anywhere.
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -107,7 +110,7 @@ fun ProgressScreen(nav: NavHostController) {
                     )
                 }
             }
-            if (trend.isNotEmpty()) item { Trends(trend) }
+            if (trend.isNotEmpty()) item { Trends(trend, chosenKind, onChoose = { chosenKind = it }) }
             if (!rows.isNullOrEmpty()) {
                 item {
                     Column(
@@ -181,10 +184,9 @@ private fun metricsFor(kind: SeriesKind): List<Metric> {
 }
 
 @Composable
-private fun Trends(points: List<SeriesStatsPoint>) {
+private fun Trends(points: List<SeriesStatsPoint>, chosen: SeriesKind?, onChoose: (SeriesKind) -> Unit) {
     // Kinds in the order they were last fired; what is trained now comes first.
     val kinds = remember(points) { points.sortedByDescending { it.recordedAtEpochMs }.map { it.kind }.distinct() }
-    var chosen by remember { mutableStateOf<SeriesKind?>(null) }
     val kind = chosen?.takeIf { it in kinds } ?: kinds.first()
     val ofKind = remember(points, kind) { points.filter { it.kind == kind } }
     val sessions = remember(ofKind) { Statistics.bySession(ofKind) }
@@ -198,7 +200,7 @@ private fun Trends(points: List<SeriesStatsPoint>) {
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.l),
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            kinds.forEach { Choice(seriesKindLabel(it), selected = it == kind, onClick = { chosen = it }) }
+            kinds.forEach { Choice(seriesKindLabel(it), selected = it == kind, onClick = { onChoose(it) }) }
         }
         Row(Modifier.padding(horizontal = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.xl)) {
             Figure("${total.seriesCount}", stringResource(R.string.stats_series))

@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.core.content.ContextCompat
@@ -187,19 +188,23 @@ fun SettingsScreen(nav: NavHostController) {
 
         // Local slider state, committed on release: writing to Room on every
         // drag event floods the DB and the thumb fights the flow's latency.
+        val liveSensName = stringResource(R.string.settings_mic_sensitivity_name)
         var liveSens by remember(settings.micSensitivity) { mutableStateOf(settings.micSensitivity) }
         Text(stringResource(R.string.settings_mic_sensitivity, (liveSens * 100).toInt()), style = MaterialTheme.typography.bodyLarge)
         Slider(
             value = liveSens,
             onValueChange = { liveSens = it },
             onValueChangeFinished = { update { it.copy(micSensitivity = liveSens) } },
+            modifier = Modifier.semantics { contentDescription = liveSensName },
         )
+        val drySensName = stringResource(R.string.settings_dry_sensitivity_name)
         var drySens by remember(settings.dryFireSensitivity) { mutableStateOf(settings.dryFireSensitivity) }
         Text(stringResource(R.string.settings_dry_sensitivity, (drySens * 100).toInt()), style = MaterialTheme.typography.bodyLarge)
         Slider(
             value = drySens,
             onValueChange = { drySens = it },
             onValueChangeFinished = { update { it.copy(dryFireSensitivity = drySens) } },
+            modifier = Modifier.semantics { contentDescription = drySensName },
         )
 
         FlowRow(

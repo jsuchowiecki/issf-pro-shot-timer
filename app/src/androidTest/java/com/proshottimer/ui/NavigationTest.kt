@@ -2,10 +2,13 @@ package com.proshottimer.ui
 
 import android.Manifest
 import android.os.Build
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -21,6 +25,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.proshottimer.App
 import com.proshottimer.R
+import com.proshottimer.data.db.SeriesResultEntity
+import com.proshottimer.data.db.SessionEntity
 import com.proshottimer.data.repo.ScopeParam
 import com.proshottimer.domain.model.IssfEvent
 import com.proshottimer.domain.model.SeriesKind
@@ -55,10 +61,17 @@ class NavigationTest {
     private fun waitForText(value: String) =
         rule.waitUntil(5_000) { rule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty() }
 
+    /** A screen takes no taps until it has fully arrived, so the first one may have to be repeated. */
+    private fun tapUntilShown(tap: SemanticsMatcher, expected: SemanticsMatcher) = rule.waitUntil(5_000) {
+        fun shown(what: SemanticsMatcher) = rule.onAllNodes(what).fetchSemanticsNodes().isNotEmpty()
+        if (!shown(expected) && shown(tap)) rule.onNode(tap).performClick()
+        shown(expected)
+    }
+
     /** Both taps land before the screen has changed; the second one used to close Home and leave a blank app. */
     @Test
     fun aSecondTapOnBackDoesNotCloseHome() {
-        rule.onNodeWithText(text(R.string.home_programs)).performClick()
+        tapUntilShown(hasText(text(R.string.home_programs)), hasContentDescription(text(R.string.action_back)))
         val back = rule.onNodeWithContentDescription(text(R.string.action_back))
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
@@ -91,8 +104,7 @@ class NavigationTest {
         val name = "Delete me"
         val id = runBlocking { programs.create(name, listOf(block to 60_000L)) }
         try {
-            rule.onNodeWithText(text(R.string.home_programs)).performClick()
-            waitForText(text(R.string.program_rfpm_ladder))
+            tapUntilShown(hasText(text(R.string.home_programs)), hasText(text(R.string.program_rfpm_ladder)))
             rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(name))
             val delete = rule.onNodeWithContentDescription(text(R.string.program_delete_label, name))
             delete.performClick()
@@ -110,8 +122,8 @@ class NavigationTest {
     @Test
     fun aDraftedProgramIsNotLostByGoingBack() {
         val before = runBlocking { programs.all().first() }.size
-        rule.onNodeWithText(text(R.string.home_programs)).performClick()
-        rule.onNodeWithText(text(R.string.programs_new)).performClick()
+        tapUntilShown(hasText(text(R.string.home_programs)), hasText(text(R.string.programs_new)))
+        tapUntilShown(hasText(text(R.string.programs_new)), hasText(text(R.string.builder_name)))
         rule.onNodeWithText(text(R.string.builder_name)).performTextReplacement("Draft")
         rule.onNodeWithContentDescription(text(R.string.action_back)).performClick()
         rule.onNodeWithText(text(R.string.discard_confirm_keep)).performClick()
@@ -142,13 +154,53 @@ class NavigationTest {
     fun theChosenDrillIsStillChosenAfterTheRange() {
         open(R.string.event_rfpm)
         open(R.string.scope_4s)
-        rule.onNodeWithText(text(R.string.scope_start)).performClick()
-        waitForText(text(R.string.range_begin_series))
+        tapUntilShown(hasText(text(R.string.scope_start)), hasText(text(R.string.range_begin_series)))
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
         if (shown(R.string.stop_confirm_end)) rule.onNodeWithText(text(R.string.stop_confirm_end)).performClick()
         waitForText(text(R.string.scope_start))
         rule.onNodeWithText(text(R.string.scope_4s)).assertIsSelected()
+    }
+
+    @Test
+    fun theSensitivitySlidersHaveNames() {
+        tapUntilShown(hasContentDescription(text(R.string.home_settings)), hasContentDescription(text(R.string.action_back)))
+        for (name in listOf(R.string.settings_mic_sensitivity_name, R.string.settings_dry_sensitivity_name)) {
+            rule.onNode(hasContentDescription(text(name)) and SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).assertExists()
+        }
+    }
+
+    /** The chart of one drill, a look at a session, and back to the same chart. */
+    @Test
+    fun theChosenChartIsStillChosenAfterASession() {
+        val db = (rule.activity.application as App).container.db
+        val now = System.currentTimeMillis()
+        val id = runBlocking {
+            db.sessions().insert(SessionEntity(startedAtEpochMs = now, endedAtEpochMs = now)).also { id ->
+                listOf("RFPM_4", "RFPM_6").forEachIndexed { i, kind ->
+                    db.series().insertSeries(
+                        SeriesResultEntity(
+                            sessionId = id, recordedAtEpochMs = now + i, event = "RFPM", seriesKind = kind, scopeLabel = "",
+                            repIndex = i, repCount = 2, windowDurationMs = 6_000, windowsPacked = "0:6000",
+                            expectedShots = 5, verdictText = "",
+                        ),
+                    )
+                }
+            }
+        }
+        try {
+            tapUntilShown(hasText(text(R.string.home_progress)), hasText(text(R.string.kind_rfpm_4)))
+            rule.onNodeWithText(text(R.string.kind_rfpm_4)).performClick()
+            val both = text(R.string.kind_rfpm_4) + ", " + text(R.string.kind_rfpm_6)
+            rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(both))
+            tapUntilShown(hasText(both), hasText(text(R.string.series_rep, 1, 2), substring = true))
+            rule.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+            waitForText(both)
+            rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
+            rule.onNodeWithText(text(R.string.kind_rfpm_4)).assertIsSelected()
+        } finally {
+            runBlocking { db.sessions().delete(id) }
+        }
     }
 
     /** Each try leaves at another moment of the start: before, during and after the session is made. */

@@ -156,6 +156,9 @@
     <string name="settings_title">Ustawienia</string>
     <string name="settings_detection">Detekcja strzałów</string>
     <string name="settings_sensitivity_hint">Wyższa czułość słyszy cichsze strzały, ale zwiększa fałszywe detekcje. Kalibruj w docelowym pomieszczeniu i poprawiaj po każdej serii.</string>
+    <!-- Read out by screen readers, which add the value themselves. -->
+    <string name="settings_mic_sensitivity_name">Czułość (ostra amunicja)</string>
+    <string name="settings_dry_sensitivity_name">Czułość („na sucho”)</string>
     <string name="settings_mic_sensitivity">Czułość (ostra amunicja): %1$d%%</string>
     <string name="settings_dry_sensitivity">Czułość („na sucho”): %1$d%%</string>
     <string name="settings_calibrate_live">Kalibruj tło (ostra)</string>

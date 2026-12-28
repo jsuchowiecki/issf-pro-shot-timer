@@ -43,9 +43,9 @@ built around being able to show that it isn't:
 
 | Check | Size | Runs |
 |---|---|---|
-| JVM tests of `:domain` | 126 tests, 96% line coverage, gate at 90% | every pull request |
+| JVM tests of `:domain` | 127 tests, 96% line coverage, gate at 90% | every pull request |
 | JVM tests of `:app` | 10 tests (tones, contrast, input) | every pull request |
-| Instrumented tests | 60 tests (database, session, detection, UI) | every pull request, on an emulator |
+| Instrumented tests | 65 tests (database, session, detection, UI) | every pull request, on an emulator |
 | Android lint | warnings are errors | every pull request |
 | Range and device tests | [checklist](docs/DEVICE_TEST_PLAN.md) | by hand, before a release |
 

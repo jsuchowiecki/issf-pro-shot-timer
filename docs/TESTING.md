@@ -26,10 +26,11 @@ counted as yours, is worse, because it looks like a result.
 | A detector change helps one range and harms another | Benchmark: no scenario may fall below its baseline |
 | Audio is lost and a shot with it | Reported in the review: `ShotDetectionControllerTest` |
 | Averages are made up from incomplete series | `SeriesAnalyzerTest`, `FeedbackTest`, `StatisticsTest` |
-| The screen and the statistics disagree | Both use the same analysis: `FeedbackTest` |
+| The screen and the statistics disagree | Both use the same analysis: `FeedbackTest`, `StatisticsTest` |
 | An update loses or changes history | `Migration1To3Test` to `Migration5To6Test`, with Room's schema check; schemas from version 6 on in `app/schemas` |
 | A correction overwrites what was detected | Raw rows are never changed: `Migration4To5Test` |
-| A stray tap ends or loses a series | `RangeFieldTest`, `ReviewSheetTest`, `NavigationTest` |
+| A stray tap ends or loses a series | `RangeFieldTest`, `ReviewSheetTest`, `AfterReviewGuardTest`, `NavigationTest` |
+| Android recreates the screen or kills the app mid-session | Corrections and choices are kept, a cut-off session ends with its last series: `ReviewSheetTest`, `NavigationTest`, `InterruptedSessionTest` |
 | A session goes on after its screen is gone | `StopDuringStartTest`, `NavigationTest` |
 
 ## Rule traceability

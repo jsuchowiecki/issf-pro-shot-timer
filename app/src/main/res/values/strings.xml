@@ -156,6 +156,9 @@
     <string name="settings_title">Settings</string>
     <string name="settings_detection">Shot detection</string>
     <string name="settings_sensitivity_hint">Higher sensitivity hears quieter shots but raises false positives. Calibrate in the actual room and correct after each series.</string>
+    <!-- Read out by screen readers, which add the value themselves. -->
+    <string name="settings_mic_sensitivity_name">Live-fire sensitivity</string>
+    <string name="settings_dry_sensitivity_name">Dry-fire sensitivity</string>
     <string name="settings_mic_sensitivity">Live-fire sensitivity: %1$d%%</string>
     <string name="settings_dry_sensitivity">Dry-fire sensitivity: %1$d%%</string>
     <string name="settings_calibrate_live">Calibrate ambient (live)</string>
