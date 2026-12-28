@@ -86,6 +86,18 @@ class StatisticsTest {
     }
 
     @Test
+    fun `after an early first shot the second one does not pass for the first`() {
+        val s = ScheduleBuilder.build(
+            SessionPlanner.plan(IssfEvent.RFPM, TrainingScope.IsolatedSeries(SeriesKind.RFPM_8, 1)), config,
+        )
+        val open = s.windows[0].openAtMs
+        val a = SeriesAnalyzer.analyze(s.series[0].spec, s.windows, listOf(-100L, 1_200, 2_400, 3_600, 4_800).map { open + it })
+        val agg = Statistics.aggregate(listOf(Statistics.point(0, SeriesKind.RFPM_8, 8_000, a)))
+        assertNull(a.firstShotReactionMs, "What the review shows")
+        assertNull(agg.avgReactionMs, "What Progress and Home show")
+    }
+
+    @Test
     fun `surplus shots in one series do not hide misses in another`() {
         fun point(inWindow: Int) = com.proshottimer.domain.stats.SeriesStatsPoint(
             recordedAtEpochMs = 0, kind = SeriesKind.STP_150, windowMs = 150_000, expectedShots = 5,
