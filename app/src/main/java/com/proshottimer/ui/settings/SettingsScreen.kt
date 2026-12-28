@@ -1,9 +1,13 @@
 package com.proshottimer.ui.settings
 
+import android.Manifest
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,12 +41,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
 import androidx.navigation.NavHostController
 import com.proshottimer.R
@@ -57,47 +63,87 @@ import com.proshottimer.service.GuidedCalibration
 import com.proshottimer.service.RangeCommand
 import com.proshottimer.service.SoundDelayCheck
 import com.proshottimer.ui.appContainer
+import com.proshottimer.ui.back
 import com.proshottimer.ui.common.Choice
 import com.proshottimer.ui.common.ScreenTitle
 import com.proshottimer.ui.common.SecondaryButton
 import com.proshottimer.ui.common.SectionTitle
 import com.proshottimer.ui.common.Stepper
+import com.proshottimer.ui.common.stepped
 import com.proshottimer.ui.theme.Ink
 import com.proshottimer.ui.theme.Space
 import kotlinx.coroutines.launch
+
+private val REFRACTORY_MS = 50L..600L
+private val READY_MS = 3_000L..15_000L
+private val LOAD_MS = 10_000L..300_000L
+private val REST_MS = 5_000L..300_000L
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(nav: NavHostController) {
     val container = appContainer()
-    val settings by container.settings.flow().collectAsState(initial = SettingsEntity())
+    val stored by remember { container.settings.flow() }.collectAsState(initial = null)
+    // Nothing until they are read: switches must not flip from the defaults in front of the user.
+    val settings = stored ?: return
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val calibration = remember { GuidedCalibration(container.audioEngine) }
     var calibrating by remember { mutableStateOf(false) }
+    var ambientMessage by remember { mutableStateOf<Int?>(null) }
     var shotMessage by remember { mutableStateOf<String?>(null) }
 
-    fun update(transform: (SettingsEntity) -> SettingsEntity) {
-        scope.launch { container.settings.update(transform) }
+    // The first calibration often comes before the first session, which is where the app used to ask.
+    var whenAnswered by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    val askForMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        whenAnswered?.invoke(granted)
+        whenAnswered = null
     }
 
-    fun calibrateAmbient(dryFire: Boolean) {
+    fun withMicrophone(use: (allowed: Boolean) -> Unit) {
+        val permission = Manifest.permission.RECORD_AUDIO
+        if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
+            use(true)
+        } else {
+            whenAnswered = use
+            askForMicrophone.launch(permission)
+        }
+    }
+
+    // Android mutes the microphone of an app once the screen goes dark, and five shots can take a minute.
+    val view = LocalView.current
+    DisposableEffect(calibrating) {
+        view.keepScreenOn = calibrating
+        onDispose { view.keepScreenOn = false }
+    }
+
+    fun update(transform: (SettingsEntity) -> SettingsEntity) {
+        // Not tied to this screen: a change made just before leaving it must still be stored.
+        container.appScope.launch { container.settings.update(transform) }
+    }
+
+    fun calibrateAmbient(dryFire: Boolean) = withMicrophone { allowed ->
         calibrating = true
+        shotMessage = null
         scope.launch {
-            calibration.ambientFloor()?.let { f ->
+            ambientMessage = R.string.settings_shots_quiet
+            val floor = if (allowed) calibration.ambientFloor() else null
+            if (floor != null) {
                 container.settings.update {
-                    if (dryFire) it.copy(dryNoiseFloorRms = f, dryCalibrated = true) else it.copy(noiseFloorRms = f)
+                    if (dryFire) it.copy(dryNoiseFloorRms = floor, dryCalibrated = true) else it.copy(noiseFloorRms = floor)
                 }
             }
+            ambientMessage = if (floor != null) R.string.settings_ambient_done else R.string.settings_shots_no_mic
             calibrating = false
         }
     }
 
-    fun calibrateShots(dryFire: Boolean) {
+    fun calibrateShots(dryFire: Boolean) = withMicrophone { allowed ->
         calibrating = true
+        ambientMessage = null
         scope.launch {
             shotMessage = context.getString(R.string.settings_shots_quiet)
-            val outcome = calibration.fromShots(dryFire) { heard ->
+            val outcome = if (!allowed) GuidedCalibration.Outcome.NoMicrophone else calibration.fromShots(dryFire) { heard ->
                 shotMessage = context.getString(R.string.settings_shots_fire, heard, ShotCalibration.SHOTS)
             }
             if (outcome is GuidedCalibration.Outcome.Ready) {
@@ -129,7 +175,7 @@ fun SettingsScreen(nav: NavHostController) {
     }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-    ScreenTitle(stringResource(R.string.settings_title), onBack = { nav.popBackStack() })
+    ScreenTitle(stringResource(R.string.settings_title), onBack = { nav.back() })
     Column(
         Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = Space.l, end = Space.l, bottom = Space.xl),
         verticalArrangement = Arrangement.spacedBy(Space.m),
@@ -181,10 +227,17 @@ fun SettingsScreen(nav: NavHostController) {
         // side-by-side layout wrapped awkwardly.
         listOf(false to R.string.settings_calibrate_live, true to R.string.settings_calibrate_dry).forEach { (dryFire, label) ->
             SecondaryButton(
-                stringResource(if (calibrating) R.string.settings_calibrating else label),
+                stringResource(label),
                 onClick = { calibrateAmbient(dryFire) },
                 enabled = !calibrating,
                 modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        ambientMessage?.let {
+            Text(
+                stringResource(it),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         Text(stringResource(R.string.settings_shots_hint), style = MaterialTheme.typography.bodySmall, color = Ink.Dim)
@@ -214,8 +267,10 @@ fun SettingsScreen(nav: NavHostController) {
         }
         Stepper(
             stringResource(R.string.settings_refractory), "${settings.refractoryMs}",
-            onLess = { update { it.copy(refractoryMs = (it.refractoryMs - 25).coerceAtLeast(50)) } },
-            onMore = { update { it.copy(refractoryMs = (it.refractoryMs + 25).coerceAtMost(600)) } },
+            onLess = { update { it.copy(refractoryMs = stepped(it.refractoryMs.toLong(), -25, REFRACTORY_MS).toInt()) } },
+            onMore = { update { it.copy(refractoryMs = stepped(it.refractoryMs.toLong(), 25, REFRACTORY_MS).toInt()) } },
+            canLess = settings.refractoryMs > REFRACTORY_MS.first,
+            canMore = settings.refractoryMs < REFRACTORY_MS.last,
         )
         Text(stringResource(R.string.settings_refractory_hint), style = MaterialTheme.typography.bodySmall, color = Ink.Dim)
 
@@ -238,7 +293,7 @@ fun SettingsScreen(nav: NavHostController) {
         }
         Text(stringResource(R.string.settings_spoken_hint), style = MaterialTheme.typography.bodySmall, color = Ink.Dim)
         if (settings.spokenCommands) VoiceCheck(settings.language)
-        BluetoothLead(settings.bluetoothLeadMs, enabled = !calibrating, onBusy = { calibrating = it }) { lead ->
+        BluetoothLead(settings.bluetoothLeadMs, enabled = !calibrating, ::withMicrophone, onBusy = { calibrating = it }) { lead ->
             update { it.copy(bluetoothLeadMs = lead(it.bluetoothLeadMs)) }
         }
 
@@ -298,8 +353,10 @@ fun SettingsScreen(nav: NavHostController) {
         SectionTitle(stringResource(R.string.settings_timing))
         Stepper(
             stringResource(R.string.settings_ready_interval), "%.1f".format(settings.readyIntervalMs / 1000.0),
-            onLess = { update { it.copy(readyIntervalMs = (it.readyIntervalMs - 500).coerceAtLeast(3_000)) } },
-            onMore = { update { it.copy(readyIntervalMs = (it.readyIntervalMs + 500).coerceAtMost(15_000)) } },
+            onLess = { update { it.copy(readyIntervalMs = stepped(it.readyIntervalMs, -500, READY_MS)) } },
+            onMore = { update { it.copy(readyIntervalMs = stepped(it.readyIntervalMs, 500, READY_MS)) } },
+            canLess = settings.readyIntervalMs > READY_MS.first,
+            canMore = settings.readyIntervalMs < READY_MS.last,
         )
         ToggleRow(stringResource(R.string.settings_ready_jitter), settings.readyJitterEnabled) { v ->
             update { it.copy(readyJitterEnabled = v) }
@@ -310,14 +367,18 @@ fun SettingsScreen(nav: NavHostController) {
         if (settings.loadPhaseEnabled) {
             Stepper(
                 stringResource(R.string.settings_load_phase_length), "${settings.loadPhaseMs / 1000}",
-                onLess = { update { it.copy(loadPhaseMs = (it.loadPhaseMs - 10_000).coerceAtLeast(10_000)) } },
-                onMore = { update { it.copy(loadPhaseMs = (it.loadPhaseMs + 10_000).coerceAtMost(300_000)) } },
+                onLess = { update { it.copy(loadPhaseMs = stepped(it.loadPhaseMs, -10_000, LOAD_MS)) } },
+                onMore = { update { it.copy(loadPhaseMs = stepped(it.loadPhaseMs, 10_000, LOAD_MS)) } },
+                canLess = settings.loadPhaseMs > LOAD_MS.first,
+                canMore = settings.loadPhaseMs < LOAD_MS.last,
             )
         }
         Stepper(
             stringResource(R.string.settings_rest), "${settings.interSeriesRestMs / 1000}",
-            onLess = { update { it.copy(interSeriesRestMs = (it.interSeriesRestMs - 10_000).coerceAtLeast(5_000)) } },
-            onMore = { update { it.copy(interSeriesRestMs = (it.interSeriesRestMs + 10_000).coerceAtMost(300_000)) } },
+            onLess = { update { it.copy(interSeriesRestMs = stepped(it.interSeriesRestMs, -10_000, REST_MS)) } },
+            onMore = { update { it.copy(interSeriesRestMs = stepped(it.interSeriesRestMs, 10_000, REST_MS)) } },
+            canLess = settings.interSeriesRestMs > REST_MS.first,
+            canMore = settings.interSeriesRestMs < REST_MS.last,
         )
 
         HorizontalDivider(color = Ink.Line)
@@ -333,11 +394,14 @@ fun SettingsScreen(nav: NavHostController) {
                     Choice(
                         selected = settings.language == code,
                         onClick = {
-                            update { it.copy(language = code) }
-                            AppCompatDelegate.setApplicationLocales(
-                                if (code == "system") LocaleListCompat.getEmptyLocaleList()
-                                else LocaleListCompat.forLanguageTags(code),
-                            )
+                            scope.launch {
+                                // Stored first: the new language restarts the screen, which reads the setting again.
+                                container.settings.update { it.copy(language = code) }
+                                AppCompatDelegate.setApplicationLocales(
+                                    if (code == "system") LocaleListCompat.getEmptyLocaleList()
+                                    else LocaleListCompat.forLanguageTags(code),
+                                )
+                            }
                         },
                         text = stringResource(labelRes),
                     )
@@ -390,7 +454,13 @@ private fun VoiceCheck(language: String) {
 }
 
 @Composable
-private fun BluetoothLead(leadMs: Long, enabled: Boolean, onBusy: (Boolean) -> Unit, onChange: ((Long) -> Long) -> Unit) {
+private fun BluetoothLead(
+    leadMs: Long,
+    enabled: Boolean,
+    withMicrophone: ((Boolean) -> Unit) -> Unit,
+    onBusy: (Boolean) -> Unit,
+    onChange: ((Long) -> Long) -> Unit,
+) {
     val container = appContainer()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -406,6 +476,8 @@ private fun BluetoothLead(leadMs: Long, enabled: Boolean, onBusy: (Boolean) -> U
         stringResource(R.string.settings_bt_lead), "$leadMs",
         onLess = { onChange { (it - 10).coerceAtLeast(0) } },
         onMore = { onChange { (it + 10).coerceAtMost(SoundDelay.MAX_MS) } },
+        canLess = leadMs > 0,
+        canMore = leadMs < SoundDelay.MAX_MS,
     )
     Text(stringResource(R.string.settings_bt_lead_hint), style = MaterialTheme.typography.bodySmall, color = Ink.Dim)
     SecondaryButton(
@@ -413,8 +485,8 @@ private fun BluetoothLead(leadMs: Long, enabled: Boolean, onBusy: (Boolean) -> U
         onClick = {
             if (!connected) {
                 message = context.getString(R.string.settings_bt_connect)
-            } else {
-                scope.launch {
+            } else withMicrophone { allowed ->
+                if (!allowed) message = context.getString(R.string.settings_shots_no_mic) else scope.launch {
                     onBusy(true)
                     message = context.getString(R.string.settings_bt_measuring)
                     val delayMs = SoundDelayCheck(container.audioEngine).measure()

@@ -1,8 +1,8 @@
 // Low-latency audio for the shot timer, built on Oboe (AAudio backend on API 27+,
 // OpenSL ES fallback). Two independent streams:
 //
-//  - OUTPUT: a persistently open low-latency stream. Cue tones are synthesized
-//    into a small buffer and mixed in from the next callback, so triggering a
+//  - OUTPUT: a persistently open low-latency stream. Cue tones are made
+//    beforehand (CueTones.kt) and mixed in from the next callback, so triggering a
 //    tone costs one atomic store - no stream open, no decoder, no SoundPool
 //    scheduling jitter. This is why MediaPlayer/SoundPool are not used.
 //
@@ -19,7 +19,6 @@
 #include <oboe/Oboe.h>
 #include <algorithm>
 #include <atomic>
-#include <cmath>
 #include <cstring>
 #include <ctime>
 #include <memory>
@@ -29,7 +28,6 @@
 namespace {
 
 constexpr int32_t kSampleRate = 48000;
-constexpr float kPi = 3.14159265358979f;
 
 // ---------------------------------------------------------------- output ----
 
@@ -74,16 +72,8 @@ public:
         }
     }
 
-    // Synthesizes a sine burst with a 2 ms fade in/out (click-free) and arms it.
-    void playTone(float freqHz, int32_t durationMs, float amplitude) {
-        std::vector<float> buf(static_cast<size_t>(kSampleRate) * durationMs / 1000);
-        const size_t fade = kSampleRate * 2 / 1000;
-        for (size_t i = 0; i < buf.size(); ++i) {
-            float env = 1.0f;
-            if (i < fade) env = static_cast<float>(i) / fade;
-            else if (i > buf.size() - fade) env = static_cast<float>(buf.size() - i) / fade;
-            buf[i] = amplitude * env * std::sin(2.0f * kPi * freqHz * i / kSampleRate);
-        }
+    // Arms a ready-made tone; the next callback starts it.
+    void playTone(std::vector<float> buf) {
         {
             std::lock_guard<std::mutex> lock(toneMutex_);
             tone_ = std::move(buf);
@@ -276,8 +266,10 @@ Java_com_proshottimer_audio_OboeAudioEngine_nativeCloseOutput(JNIEnv *, jobject)
 }
 
 JNIEXPORT void JNICALL
-Java_com_proshottimer_audio_OboeAudioEngine_nativePlayTone(JNIEnv *, jobject, jfloat freqHz, jint durationMs, jfloat amplitude) {
-    gPlayer.playTone(freqHz, durationMs, amplitude);
+Java_com_proshottimer_audio_OboeAudioEngine_nativePlayTone(JNIEnv *env, jobject, jfloatArray samples) {
+    std::vector<float> buf(static_cast<size_t>(env->GetArrayLength(samples)));
+    env->GetFloatArrayRegion(samples, 0, static_cast<jsize>(buf.size()), buf.data());
+    gPlayer.playTone(std::move(buf));
 }
 
 JNIEXPORT jdouble JNICALL

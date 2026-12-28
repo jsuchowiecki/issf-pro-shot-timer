@@ -41,12 +41,16 @@ import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.model.StageType
 import com.proshottimer.domain.model.TrainingScope
 import com.proshottimer.ui.Routes
+import com.proshottimer.ui.back
 import com.proshottimer.ui.common.PrimaryButton
 import com.proshottimer.ui.common.ScreenTitle
 import com.proshottimer.ui.common.Stepper
 import com.proshottimer.ui.common.eventTitle
+import com.proshottimer.ui.open
 import com.proshottimer.ui.theme.Ink
 import com.proshottimer.ui.theme.Space
+import java.text.DecimalFormatSymbols
+import kotlin.math.roundToLong
 
 /** One flat choice per event: pick a time limit / stage / match, reps, Start. */
 private sealed class Option(val labelRes: Int) {
@@ -104,7 +108,7 @@ fun ScopePickerScreen(nav: NavHostController, eventName: String) {
     val scope = buildScope(event, selected, reps, customSeconds, customShots)
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        ScreenTitle(eventTitle(event), onBack = { nav.popBackStack() })
+        ScreenTitle(eventTitle(event), onBack = { nav.back() })
         val list = @Composable { modifier: Modifier ->
             Column(modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                 options.forEach { option ->
@@ -125,12 +129,15 @@ fun ScopePickerScreen(nav: NavHostController, eventName: String) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                         NumberField(
                             customSeconds, { customSeconds = it }, stringResource(R.string.scope_custom_seconds),
-                            KeyboardType.Decimal, isError = seconds(customSeconds) == null, Modifier.weight(1f),
+                            KeyboardType.Decimal, error = stringResource(R.string.scope_custom_range, "0" + DecimalFormatSymbols.getInstance().decimalSeparator + "5", "3600")
+                                .takeIf { customWindowMs(customSeconds) == null },
+                            Modifier.weight(1f),
                         )
                         if (event != IssfEvent.DRY_FIRE) {
                             NumberField(
                                 customShots, { customShots = it }, stringResource(R.string.scope_custom_shots),
-                                KeyboardType.Number, isError = customShots.toIntOrNull() == null, Modifier.weight(1f),
+                                KeyboardType.Number, error = stringResource(R.string.scope_custom_range, "1", "20").takeIf { customShotCount(customShots) == null },
+                                Modifier.weight(1f),
                             )
                         }
                     }
@@ -140,11 +147,13 @@ fun ScopePickerScreen(nav: NavHostController, eventName: String) {
                         stringResource(R.string.scope_reps), "$reps",
                         onLess = { reps = (reps - 1).coerceAtLeast(1) },
                         onMore = { reps = (reps + 1).coerceAtMost(50) },
+                        canLess = reps > 1,
+                        canMore = reps < 50,
                     )
                 }
                 PrimaryButton(
                     stringResource(R.string.scope_start),
-                    onClick = { scope?.let { nav.navigate(Routes.range(it.encode())) } },
+                    onClick = { scope?.let { nav.open(Routes.range(it.encode())) } },
                     enabled = scope != null,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -192,14 +201,16 @@ private fun NumberField(
     onChange: (String) -> Unit,
     label: String,
     keyboard: KeyboardType,
-    isError: Boolean,
+    /** What is accepted, once the value is not. */
+    error: String?,
     modifier: Modifier,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
-        isError = isError,
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
         singleLine = true,
         textStyle = MaterialTheme.typography.titleLarge,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
@@ -207,8 +218,11 @@ private fun NumberField(
     )
 }
 
-/** A Polish keyboard types "5,5". */
-private fun seconds(text: String): Double? = text.replace(',', '.').toDoubleOrNull()
+/** A Polish keyboard types "5,5". Null when it is no number, or no window anyone could shoot in. */
+internal fun customWindowMs(text: String): Long? =
+    text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.5..3_600.0 }?.let { (it * 1000).roundToLong() }
+
+internal fun customShotCount(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in 1..20 }
 
 private fun defaultReps(option: Option, event: IssfEvent): Int = when (option) {
     is Option.Series -> option.defaultReps
@@ -230,11 +244,11 @@ private fun buildScope(
         is Option.Match -> TrainingScope.FullMatch
         is Option.Dry -> TrainingScope.DryFire(option.windowMs, reps)
         is Option.Custom -> {
-            val windowMs = ((seconds(customSeconds) ?: return null) * 1000).toLong().coerceIn(500, 3_600_000)
+            val windowMs = customWindowMs(customSeconds) ?: return null
             if (event == IssfEvent.DRY_FIRE) {
                 TrainingScope.DryFire(windowMs, reps)
             } else {
-                val shots = customShots.toIntOrNull()?.coerceIn(1, 20) ?: return null
+                val shots = customShotCount(customShots) ?: return null
                 TrainingScope.Custom(windowMs, shots, reps)
             }
         }

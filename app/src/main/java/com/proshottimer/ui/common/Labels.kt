@@ -6,6 +6,7 @@ import com.proshottimer.R
 import com.proshottimer.data.repo.ScopeParam
 import com.proshottimer.domain.model.IssfEvent
 import com.proshottimer.domain.model.SeriesKind
+import com.proshottimer.domain.model.StageType
 import com.proshottimer.domain.model.TrainingScope
 import java.text.DecimalFormat
 
@@ -26,6 +27,13 @@ fun seriesKindLabel(kind: SeriesKind): String = stringResource(
     },
 )
 
+/** The kind with its time, also for the kinds whose name does not say it: "Custom 5.5 s". */
+@Composable
+fun seriesLabel(kind: SeriesKind, windowMs: Long): String = when (kind) {
+    SeriesKind.CUSTOM, SeriesKind.DRY_FIRE, SeriesKind.PRECISION -> seriesKindLabel(kind) + " " + windowLabel(windowMs)
+    else -> seriesKindLabel(kind)
+}
+
 @Composable
 fun eventTitle(event: IssfEvent): String = stringResource(
     when (event) {
@@ -41,7 +49,14 @@ fun eventTitle(event: IssfEvent): String = stringResource(
 @Composable
 fun drillTitle(param: ScopeParam): String = when (val s = param.scope) {
     is TrainingScope.FullMatch -> stringResource(R.string.label_match)
-    is TrainingScope.SingleStage -> stringResource(R.string.label_stage)
+    is TrainingScope.SingleStage -> when (s.stage) {
+        StageType.RFPM_STAGE -> stringResource(R.string.label_stage_rfpm)
+        StageType.STP_STAGE_150 -> stringResource(R.string.label_stage, windowLabel(150_000))
+        StageType.STP_STAGE_20 -> stringResource(R.string.label_stage, windowLabel(20_000))
+        StageType.STP_STAGE_10 -> stringResource(R.string.label_stage, windowLabel(10_000))
+        StageType.PRECISION_STAGE -> stringResource(R.string.label_stage_precision)
+        StageType.DUEL_STAGE -> stringResource(R.string.label_stage_duel)
+    }
     is TrainingScope.Custom -> drill(windowLabel(s.windowMs), s.reps)
     is TrainingScope.DryFire -> drill(windowLabel(s.windowMs), s.reps)
     is TrainingScope.IsolatedSeries -> drill(
@@ -60,11 +75,23 @@ fun drillTitle(param: ScopeParam): String = when (val s = param.scope) {
 
 /** Human-readable scope description for program blocks. */
 @Composable
-fun scopeLabel(param: ScopeParam): String =
-    (if (param.event == IssfEvent.DRY_FIRE) stringResource(R.string.kind_dry) else param.event.name) + " · " + drillTitle(param)
+fun scopeLabel(param: ScopeParam): String = eventCode(param.event) + " · " + drillTitle(param)
+
+/** What a program consists of. An event is named once for all the blocks in a row that share it. */
+@Composable
+fun programSummary(blocks: List<ScopeParam>): String {
+    val parts = blocks.mapIndexed { i, block ->
+        if (i > 0 && blocks[i - 1].event == block.event) drillTitle(block) else scopeLabel(block)
+    }
+    return parts.joinToString(", ")
+}
 
 @Composable
-private fun drill(what: String, reps: Int) = "$what " + stringResource(R.string.label_reps, reps)
+private fun eventCode(event: IssfEvent): String =
+    if (event == IssfEvent.DRY_FIRE) stringResource(R.string.kind_dry) else event.name
+
+@Composable
+private fun drill(what: String, reps: Int) = "$what\u00A0" + stringResource(R.string.label_reps, reps)
 
 /** "6 s", "5.5 s": no decimals that say nothing. */
 @Composable

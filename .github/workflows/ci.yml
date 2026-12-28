@@ -16,8 +16,8 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Domain unit tests (golden schedules, rules, feedback)
-        run: ./gradlew :domain:test --no-daemon
+      - name: Unit tests (golden schedules, rules, feedback, contrast, input)
+        run: ./gradlew :domain:test :app:testDebugUnitTest --no-daemon
       - name: Build the app (includes Room schema and Kotlin compile)
         run: ./gradlew :app:assembleDebug :app:compileDebugAndroidTestKotlin --no-daemon
       - name: Upload test reports

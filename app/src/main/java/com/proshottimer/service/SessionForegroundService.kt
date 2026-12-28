@@ -57,6 +57,13 @@ class SessionForegroundService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
 
+        pendingStarts = (pendingStarts - 1).coerceAtLeast(0)
+        if (!wanted) {
+            // The session ended while this start was on its way; see stop().
+            if (pendingStarts == 0) stopSelf()
+            return START_NOT_STICKY
+        }
+
         if (wakeLock == null) {
             wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "proshottimer:session")
@@ -81,15 +88,29 @@ class SessionForegroundService : Service() {
         private const val MAX_SESSION_MS = 3 * 60 * 60 * 1000L // hard cap: 3 h
         private const val EXTRA_MICROPHONE = "microphone"
 
+        /** A session is running. This and [pendingStarts] are touched on the main thread only. */
+        private var wanted = false
+
+        /** Starts that Android has accepted but not delivered to [onStartCommand] yet. */
+        private var pendingStarts = 0
+
         /** @param withMicrophone RECORD_AUDIO is granted and shot detection runs. */
         fun start(context: Context, withMicrophone: Boolean) {
             context.startForegroundService(
                 Intent(context, SessionForegroundService::class.java).putExtra(EXTRA_MICROPHONE, withMicrophone),
             )
+            wanted = true
+            pendingStarts++
         }
 
+        /**
+         * Android crashes the app if a service is stopped between startForegroundService()
+         * and its startForeground(). Leaving the range at once does just that, so a service
+         * that is still starting is left to stop itself.
+         */
         fun stop(context: Context) {
-            context.stopService(Intent(context, SessionForegroundService::class.java))
+            wanted = false
+            if (pendingStarts == 0) context.stopService(Intent(context, SessionForegroundService::class.java))
         }
     }
 }

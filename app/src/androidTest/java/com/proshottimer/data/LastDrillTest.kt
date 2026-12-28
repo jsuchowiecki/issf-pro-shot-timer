@@ -57,6 +57,15 @@ class LastDrillTest {
         assertEquals(10, last.shotsExpected)
     }
 
+    /** What a session's page shows: the kept shots, judged as in the review. */
+    @Test
+    fun aStoredSeriesIsJudgedAgainFromItsShots() = runBlocking {
+        val id = save(repo.startSession(0), "RFPM~SERIES~RFPM_6~5", listOf(1_000, 2_000, 6_500))
+        val shots = repo.analysisOf(repo.seriesById(id)!!).shots
+        assertEquals(listOf(1_000L, 2_000L, 6_500L), shots.map { it.offsetFromOpenMs })
+        assertEquals(listOf(false, false, true), shots.map { it.isLate })
+    }
+
     @Test
     fun aDrillThisVersionCannotReadIsNotOffered() = runBlocking {
         save(repo.startSession(0), "from another version", listOf(1_000))

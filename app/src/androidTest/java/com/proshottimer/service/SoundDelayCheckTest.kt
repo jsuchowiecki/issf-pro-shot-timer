@@ -3,10 +3,9 @@ package com.proshottimer.service
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.proshottimer.audio.AudioEngine
+import com.proshottimer.audio.Tone
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.sin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,18 +19,18 @@ class SoundDelayCheckTest {
 
     /** The microphone hears every tone again, [lateMs] after it was asked for. */
     private class Headphones(private val lateMs: Long, private val loudness: Float) : AudioEngine {
-        private class Tone(val fromNanos: Long, val hz: Float, val ms: Int)
+        private class Played(val fromNanos: Long, val tone: Tone)
 
         override val sampleRate = 48_000
-        private val tones = CopyOnWriteArrayList<Tone>()
+        private val tones = CopyOnWriteArrayList<Played>()
         private var startNanos = 0L
         private var delivered = 0L
         var open = false
 
         override fun openOutput() = true.also { open = true }
         override fun closeOutput() { open = false }
-        override fun playTone(freqHz: Float, durationMs: Int, amplitude: Float) {
-            tones += Tone(SystemClock.elapsedRealtimeNanos() + lateMs * 1_000_000, freqHz, durationMs)
+        override fun playTone(tone: Tone) {
+            tones += Played(SystemClock.elapsedRealtimeNanos() + lateMs * 1_000_000, tone)
         }
         override fun outputLatencyMs(): Double? = null
         override fun startCapture(): Boolean {
@@ -45,9 +44,11 @@ class SoundDelayCheckTest {
             val n = (captured - delivered).coerceIn(0, out.size.toLong()).toInt()
             for (i in 0 until n) {
                 val at = startNanos + (delivered + i) * 1_000_000_000 / sampleRate
-                val tone = tones.firstOrNull { at - it.fromNanos in 0..it.ms * 1_000_000L }
-                out[i] = 0.001f * (i % 2) +
-                    if (tone == null) 0f else loudness * sin(2 * PI * tone.hz * (at - tone.fromNanos) / 1e9).toFloat()
+                val heard = tones.firstNotNullOfOrNull {
+                    val sample = (at - it.fromNanos) * sampleRate / 1_000_000_000
+                    if (at < it.fromNanos) null else it.tone.samples.getOrNull(sample.toInt())
+                }
+                out[i] = 0.001f * (i % 2) + loudness * (heard ?: 0f)
             }
             delivered += n
             return n

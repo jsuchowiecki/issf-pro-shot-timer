@@ -43,7 +43,7 @@ class SoundDelayCheck(private val engine: AudioEngine) {
         while (nowMs() < endMs) {
             if (played.size < SoundDelay.TONES && nowMs() >= WARM_UP_MS + played.size * TONE_EVERY_MS) {
                 played += nowMs()
-                engine.playTone(CueTones.OPEN_FREQ_HZ, CueTones.OPEN_MS, CueTones.AMPLITUDE)
+                engine.playTone(CueTones.OPEN)
             }
             val status = engine.captureStatus()
             if (status.failed) return null

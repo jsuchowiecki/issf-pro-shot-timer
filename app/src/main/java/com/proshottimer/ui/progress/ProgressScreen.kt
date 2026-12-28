@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +26,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -34,13 +37,18 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.navigation.NavHostController
 import com.proshottimer.R
+import com.proshottimer.data.db.SeriesResultEntity
+import com.proshottimer.data.db.SessionEntity
 import com.proshottimer.data.export.HistoryExport
+import com.proshottimer.domain.analysis.AnalyzedShot
+import com.proshottimer.domain.analysis.SeriesAnalysis
 import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.stats.AggregateStats
 import com.proshottimer.domain.stats.SeriesStatsPoint
 import com.proshottimer.domain.stats.Statistics
 import com.proshottimer.ui.Routes
 import com.proshottimer.ui.appContainer
+import com.proshottimer.ui.back
 import com.proshottimer.ui.common.Choice
 import com.proshottimer.ui.common.Figure
 import com.proshottimer.ui.common.ListRow
@@ -50,6 +58,8 @@ import com.proshottimer.ui.common.SectionTitle
 import com.proshottimer.ui.common.formatSeconds
 import com.proshottimer.ui.common.formatThousandths
 import com.proshottimer.ui.common.seriesKindLabel
+import com.proshottimer.ui.common.seriesLabel
+import com.proshottimer.ui.open
 import com.proshottimer.ui.theme.Ink
 import com.proshottimer.ui.theme.Space
 import java.text.DateFormat
@@ -83,9 +93,10 @@ fun ProgressScreen(nav: NavHostController) {
     // Read once per composition, so that the list can't see one of them change halfway through measuring.
     val rows = sessions
     val trend = points
+    val kindsBySession = remember(points) { points.groupBy({ it.sessionId }, { it.kind }).mapValues { (_, kinds) -> kinds.distinct() } }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        ScreenTitle(stringResource(R.string.home_progress), onBack = { nav.popBackStack() })
+        ScreenTitle(stringResource(R.string.home_progress), onBack = { nav.back() })
         LazyColumn(Modifier.fillMaxSize()) {
             if (rows?.isEmpty() == true) {
                 item {
@@ -99,16 +110,42 @@ fun ProgressScreen(nav: NavHostController) {
             if (trend.isNotEmpty()) item { Trends(trend) }
             if (!rows.isNullOrEmpty()) {
                 item {
-                    SectionTitle(
-                        stringResource(R.string.progress_sessions),
+                    Column(
                         Modifier.padding(start = Space.l, end = Space.l, top = Space.xl, bottom = Space.s),
-                    )
+                        verticalArrangement = Arrangement.spacedBy(Space.s),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                            SectionTitle(stringResource(R.string.progress_sessions), Modifier.weight(1f))
+                            SecondaryButton(
+                                stringResource(R.string.export_csv),
+                                onClick = {
+                                    exported = null
+                                    // A phone without a file picker can't save.
+                                    runCatching { export.launch("shots-${LocalDate.now()}.csv") }
+                                        .onFailure { exported = R.string.export_failed }
+                                },
+                            )
+                        }
+                        exportResult?.let {
+                            Text(
+                                stringResource(it),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
+                    }
                 }
             }
             items(rows.orEmpty(), key = { it.session.id }) { row ->
-                ListRow(onClick = { nav.navigate(Routes.sessionDetail(row.session.id)) }) {
+                ListRow(onClick = { nav.open(Routes.sessionDetail(row.session.id)) }) {
                     Column(Modifier.weight(1f)) {
                         Text(format.format(Date(row.session.startedAtEpochMs)), style = MaterialTheme.typography.titleMedium)
+                        kindsBySession[row.session.id]?.let { kinds ->
+                            Text(
+                                kinds.map { seriesKindLabel(it) }.joinToString(", "),
+                                style = MaterialTheme.typography.bodyMedium, color = Ink.Dim,
+                            )
+                        }
                         if (row.session.endedAtEpochMs == null) {
                             Text(stringResource(R.string.history_in_progress), style = MaterialTheme.typography.bodyMedium, color = Ink.Dim)
                         }
@@ -118,28 +155,6 @@ fun ProgressScreen(nav: NavHostController) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = Ink.Dim,
                     )
-                }
-            }
-            if (!rows.isNullOrEmpty()) {
-                item {
-                    Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                        SecondaryButton(
-                            stringResource(R.string.export_csv),
-                            onClick = {
-                                exported = null
-                                // A phone without a file picker can't save.
-                                runCatching { export.launch("shots-${LocalDate.now()}.csv") }
-                                    .onFailure { exported = R.string.export_failed }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(
-                            stringResource(exportResult ?: R.string.export_hint),
-                            style = if (exportResult == null) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleMedium,
-                            color = if (exportResult == null) Ink.Dim else Ink.Text,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                    }
                 }
             }
         }
@@ -211,36 +226,74 @@ private fun Trends(points: List<SeriesStatsPoint>) {
     }
 }
 
+/** One session, series by series, with every shot that was kept. */
 @Composable
 fun SessionDetailScreen(nav: NavHostController, sessionId: Long) {
     val container = appContainer()
     val series by remember { container.training.seriesForSession(sessionId) }.collectAsState(initial = emptyList())
+    val session by produceState<SessionEntity?>(null, sessionId) { value = container.training.sessionById(sessionId) }
+    val locale = LocalConfiguration.current.locales[0]
+    val day = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM, locale) }
+    val time = remember(locale) { DateFormat.getTimeInstance(DateFormat.SHORT, locale) }
+    val startedAt = session?.let { Date(it.startedAtEpochMs) }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        ScreenTitle(stringResource(R.string.session_detail_title), onBack = { nav.popBackStack() })
+        ScreenTitle(startedAt?.let(day::format).orEmpty(), onBack = { nav.back() })
         LazyColumn {
-            items(series, key = { it.id }) { s ->
-                ListRow {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            seriesKindLabel(SeriesKind.fromName(s.seriesKind)) + " · " +
-                                stringResource(R.string.series_rep, s.repIndex + 1, s.repCount) +
-                                if (s.sighting) " · " + stringResource(R.string.label_sighting) else "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Ink.Dim,
-                        )
-                        Text(s.verdictText, style = MaterialTheme.typography.titleMedium)
-                        s.actualElapsedMs?.let {
-                            Text(
-                                stringResource(R.string.series_advanced, formatSeconds(it)),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Ink.Dim,
-                            )
-                        }
-                    }
-                    s.firstShotReactionMs?.let { Figure(formatThousandths(it), stringResource(R.string.metric_reaction)) }
+            if (startedAt != null) {
+                item {
+                    Text(
+                        time.format(startedAt) + ", " + pluralStringResource(R.plurals.series_count, series.size, series.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Ink.Dim,
+                        modifier = Modifier.padding(start = Space.l, end = Space.l, bottom = Space.m),
+                    )
                 }
             }
+            items(series, key = { it.id }) { SeriesRow(it) }
+        }
+    }
+}
+
+@Composable
+private fun SeriesRow(s: SeriesResultEntity) {
+    val container = appContainer()
+    val analysis by produceState<SeriesAnalysis?>(null, s) { value = container.training.analysisOf(s) }
+    ListRow {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            val kind = SeriesKind.fromName(s.seriesKind)
+            Text(
+                // Before v6 an advanced series stored the time it was open, which is not what was planned.
+                (if (s.actualElapsedMs == null) seriesLabel(kind, s.windowDurationMs) else seriesKindLabel(kind)) + " · " +
+                    stringResource(R.string.series_rep, s.repIndex + 1, s.repCount) +
+                    if (s.sighting) " · " + stringResource(R.string.label_sighting) else "",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Ink.Dim,
+            )
+            Text(s.verdictText, style = MaterialTheme.typography.titleMedium)
+            analysis?.shots?.takeIf { it.isNotEmpty() }?.let { ShotTimes(it) }
+            s.actualElapsedMs?.let {
+                Text(
+                    stringResource(R.string.series_advanced, formatSeconds(it)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Ink.Dim,
+                )
+            }
+        }
+    }
+}
+
+/** Each from the opening of its own window, as in the review. A late one says OT, so it does not rest on colour. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShotTimes(shots: List<AnalyzedShot>) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        shots.forEach { shot ->
+            Text(
+                formatThousandths(shot.offsetFromOpenMs) + if (shot.isLate) " OT" else "",
+                style = MaterialTheme.typography.headlineSmall,
+                color = if (shot.inWindow) Ink.Text else Ink.Miss,
+            )
         }
     }
 }

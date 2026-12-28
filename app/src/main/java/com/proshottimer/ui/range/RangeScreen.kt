@@ -36,6 +36,8 @@ import com.proshottimer.domain.model.IssfEvent
 import com.proshottimer.service.RangePhase
 import com.proshottimer.ui.Routes
 import com.proshottimer.ui.appContainer
+import com.proshottimer.ui.common.ConfirmDialog
+import com.proshottimer.ui.leave
 import com.proshottimer.ui.review.ReviewSheet
 import com.proshottimer.ui.theme.LocalRangePalette
 import com.proshottimer.ui.theme.RangeColors
@@ -57,13 +59,16 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
     var confirmStop by remember { mutableStateOf(false) }
     var calibrationNudge by remember { mutableStateOf(false) }
 
+    // A screen that was left at once stays composed while it fades out, and must not start a session then.
+    fun inFront() = nav.currentDestination?.route == Routes.RANGE
+
     // "PROGRAM~<id>" runs a saved program; anything else is a ScopeParam code.
     suspend fun startSession(micPermitted: Boolean) {
         if (scopeCode.startsWith("PROGRAM~")) {
             val programId = scopeCode.removePrefix("PROGRAM~").toLongOrNull() ?: return
             val blocks = container.programs.blocks(programId).map { ScopeParam.decode(it.scopeCode) }
-            if (blocks.isNotEmpty()) manager.startProgram(blocks, micPermitted)
-        } else {
+            if (blocks.isNotEmpty() && inFront()) manager.startProgram(blocks, micPermitted)
+        } else if (inFront()) {
             manager.start(ScopeParam.decode(scopeCode), micPermitted)
         }
         started = true
@@ -190,7 +195,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
     LaunchedEffect(state.phase) {
         if (state.phase == RangePhase.DONE) {
             kotlinx.coroutines.delay(1_200)
-            nav.popBackStack()
+            nav.leave(Routes.RANGE)
         }
     }
 
@@ -199,21 +204,17 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
     val sessionLive = state.phase != RangePhase.DONE && state.phase != RangePhase.ABORTED
     BackHandler(enabled = sessionLive) { confirmStop = true }
     if (confirmStop) {
-        AlertDialog(
-            onDismissRequest = { confirmStop = false },
-            title = { Text(stringResource(R.string.stop_confirm_title)) },
-            text = { Text(stringResource(R.string.stop_confirm_text)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmStop = false
-                    nav.popBackStack()
-                }) { Text(stringResource(R.string.stop_confirm_end)) }
+        ConfirmDialog(
+            title = stringResource(R.string.stop_confirm_title),
+            // The series under review is not among the saved ones yet.
+            text = stringResource(if (pending != null) R.string.stop_confirm_text_review else R.string.stop_confirm_text),
+            confirm = stringResource(R.string.stop_confirm_end),
+            dismiss = stringResource(R.string.stop_confirm_keep),
+            onConfirm = {
+                confirmStop = false
+                nav.leave(Routes.RANGE)
             },
-            dismissButton = {
-                TextButton(onClick = { confirmStop = false }) {
-                    Text(stringResource(R.string.stop_confirm_keep))
-                }
-            },
+            onDismiss = { confirmStop = false },
         )
     }
 
@@ -235,8 +236,8 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
             onPause = { player.pause() },
             onResume = { player.resume() },
             onAdvance = { player.advance() },
-            onAskStop = { if (sessionLive) confirmStop = true else nav.popBackStack() },
-            onStop = { nav.popBackStack() },
+            onAskStop = { if (sessionLive) confirmStop = true else nav.leave(Routes.RANGE) },
+            onStop = { nav.leave(Routes.RANGE) },
         )
 
         // Post-series feedback + correction, sharing the screen (spec 11).
@@ -245,7 +246,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
                 pending = p,
                 manager = manager,
                 onClosed = {
-                    if (state.phase == RangePhase.DONE) nav.popBackStack()
+                    if (state.phase == RangePhase.DONE) nav.leave(Routes.RANGE)
                 },
             )
         }
@@ -262,7 +263,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { nav.popBackStack() }) { Text(stringResource(R.string.abort_end_session)) }
+                    TextButton(onClick = { nav.leave(Routes.RANGE) }) { Text(stringResource(R.string.abort_end_session)) }
                 },
             )
         }

@@ -7,8 +7,6 @@ import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.util.Log
-import kotlin.math.PI
-import kotlin.math.sin
 
 /**
  * Low-latency audio abstraction. [OboeAudioEngine] (native, AAudio/OpenSL via
@@ -31,7 +29,7 @@ interface AudioEngine {
     fun openOutput(): Boolean
     fun closeOutput()
     /** Fire-and-forget short cue tone; must return immediately. */
-    fun playTone(freqHz: Float, durationMs: Int, amplitude: Float)
+    fun playTone(tone: Tone)
     /** Reported output latency in ms, or null if unknown. */
     fun outputLatencyMs(): Double?
     fun startCapture(): Boolean
@@ -56,8 +54,7 @@ class OboeAudioEngine : AudioEngine {
     override val sampleRate: Int get() = nativeSampleRate()
     override fun openOutput() = nativeOpenOutput()
     override fun closeOutput() = nativeCloseOutput()
-    override fun playTone(freqHz: Float, durationMs: Int, amplitude: Float) =
-        nativePlayTone(freqHz, durationMs, amplitude)
+    override fun playTone(tone: Tone) = nativePlayTone(tone.samples)
     override fun outputLatencyMs(): Double? = nativeOutputLatencyMs().takeIf { it >= 0 }
     override fun startCapture() = nativeStartCapture()
     override fun stopCapture() = nativeStopCapture()
@@ -70,7 +67,7 @@ class OboeAudioEngine : AudioEngine {
 
     private external fun nativeOpenOutput(): Boolean
     private external fun nativeCloseOutput()
-    private external fun nativePlayTone(freqHz: Float, durationMs: Int, amplitude: Float)
+    private external fun nativePlayTone(samples: FloatArray)
     private external fun nativeOutputLatencyMs(): Double
     private external fun nativeStartCapture(): Boolean
     private external fun nativeStopCapture()
@@ -90,17 +87,8 @@ class JavaAudioEngine : AudioEngine {
     override fun openOutput() = true
     override fun closeOutput() {}
 
-    override fun playTone(freqHz: Float, durationMs: Int, amplitude: Float) {
-        val samples = ShortArray(sampleRate * durationMs / 1000)
-        val fade = sampleRate * 2 / 1000
-        for (i in samples.indices) {
-            val env = when {
-                i < fade -> i.toFloat() / fade
-                i > samples.size - fade -> (samples.size - i).toFloat() / fade
-                else -> 1f
-            }
-            samples[i] = (amplitude * env * sin(2.0 * PI * freqHz * i / sampleRate) * Short.MAX_VALUE).toInt().toShort()
-        }
+    override fun playTone(tone: Tone) {
+        val samples = ShortArray(tone.samples.size) { (tone.samples[it] * Short.MAX_VALUE).toInt().toShort() }
         // FLAG_LOW_LATENCY has no non-deprecated replacement; it's still the
         // documented way to request the low-latency output path pre-Oboe.
         @Suppress("DEPRECATION")
@@ -179,24 +167,4 @@ class JavaAudioEngine : AudioEngine {
             failed = failed,
         )
     }
-}
-
-/**
- * The two cue tones: clearly different from each other, both short, sharp and
- * high-frequency to punch through hearing protection leakage.
- */
-object CueTones {
-    const val OPEN_FREQ_HZ = 2_400f
-    const val OPEN_MS = 80
-    const val CLOSE_FREQ_HZ = 1_000f
-
-    /**
-     * Deliberately short: the close tone overlaps the start of the OT window,
-     * and every millisecond of tone is a millisecond of shot detection blanked
-     * out (see CueToneBlanking.CLOSE_BLANK_MS).
-     */
-    const val CLOSE_MS = 120
-    const val PREP_FREQ_HZ = 1_600f
-    const val PREP_MS = 60
-    const val AMPLITUDE = 0.95f
 }

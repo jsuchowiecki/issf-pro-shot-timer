@@ -56,6 +56,7 @@ import com.proshottimer.ui.common.FitText
 import com.proshottimer.ui.common.Notice
 import com.proshottimer.ui.common.PrimaryButton
 import com.proshottimer.ui.common.SecondaryButton
+import com.proshottimer.ui.common.seriesLabel
 import com.proshottimer.ui.theme.LocalRangePalette
 import com.proshottimer.ui.theme.Space
 import kotlinx.coroutines.launch
@@ -140,10 +141,18 @@ internal fun RangeField(
 /** Which series of how many, and which exposure of a duel. */
 @Composable
 private fun Progress(state: RangeState, oneLine: Boolean) {
+    val waiting = state.phase == RangePhase.LOAD || state.phase == RangePhase.REST
     val lines = buildList {
-        add(stringResource(R.string.range_progress, state.seriesIndex + 1, state.seriesCount))
+        add(
+            stringResource(
+                if (state.phase == RangePhase.REST) R.string.range_next else R.string.range_progress,
+                state.seriesIndex + 1, state.seriesCount,
+            ),
+        )
+        // While there is time to read. A live field stays as empty as it can be.
+        if (waiting && state.kind != null) add(seriesLabel(state.kind, state.windowMs))
         if (state.sighting) add(stringResource(R.string.range_sighting))
-        if (state.exposureCount > 1) {
+        if (state.exposureCount > 1 && !waiting && state.phase != RangePhase.ARMED) {
             add(stringResource(R.string.range_exposure, state.exposureIndex + 1, state.exposureCount))
         }
     }
@@ -188,6 +197,15 @@ private fun ColumnScope.Word(state: RangeState, maxHeight: Dp) {
     }
     if (phase == RangePhase.READY && state.readyPosition) {
         Text(stringResource(R.string.range_ready_45), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+    }
+    // In a stage or a program the time limit changes from one series to the next.
+    if (phase == RangePhase.ARMED && state.kind != null) {
+        FitText(
+            seriesLabel(state.kind, state.windowMs),
+            style = MaterialTheme.typography.displayMedium,
+            maxHeight = 72.dp,
+            modifier = Modifier.fillMaxWidth().testTag("range_drill"),
+        )
     }
 }
 

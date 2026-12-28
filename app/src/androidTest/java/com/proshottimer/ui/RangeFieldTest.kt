@@ -7,9 +7,13 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.proshottimer.R
+import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.service.RangePhase
 import com.proshottimer.service.RangeState
 import com.proshottimer.ui.range.RangeField
@@ -61,6 +65,21 @@ class RangeFieldTest {
         rule.mainClock.advanceTimeBy(1_200)
         stop.performTouchInput { up() }
         rule.runOnIdle { assertEquals(1, stops) }
+    }
+
+    /** In a stage the time limit changes; the shooter has to know it before loading, and nothing else while firing. */
+    @Test
+    fun theNextSeriesIsNamedUntilItStarts() {
+        state = state.copy(phase = RangePhase.ARMED, seriesIndex = 2, seriesCount = 6, kind = SeriesKind.RFPM_6, windowMs = 6_000)
+        show()
+        val name = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.kind_rfpm_6)
+        for ((phase, named) in listOf(
+            RangePhase.ARMED to true, RangePhase.LOAD to true, RangePhase.READY to false,
+            RangePhase.OPEN to false, RangePhase.TAIL to false, RangePhase.REST to true,
+        )) {
+            state = state.copy(phase = phase, phaseRemainingMs = 3_000)
+            rule.onNodeWithText(name).run { if (named) assertExists() else assertDoesNotExist() }
+        }
     }
 
     @Test
