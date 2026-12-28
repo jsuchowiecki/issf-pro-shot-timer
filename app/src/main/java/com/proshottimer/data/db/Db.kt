@@ -243,7 +243,7 @@ interface SettingsDao {
         ProgramEntity::class, ProgramBlockEntity::class, SettingsEntity::class,
     ],
     version = 6,
-    exportSchema = false,
+    exportSchema = true, // to app/schemas, reviewed and committed with every version,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun sessions(): SessionDao
@@ -253,7 +253,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** v2: settings.dryCalibrated flag for the first-run calibration nudge. */
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE settings ADD COLUMN dryCalibrated INTEGER NOT NULL DEFAULT 0")
             }
@@ -266,7 +266,7 @@ abstract class AppDatabase : RoomDatabase() {
          * where they still hold the old default, so a deliberately tuned value
          * is never overwritten.
          */
-        private val MIGRATION_2_3 = object : Migration(2, 3) {
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("UPDATE settings SET afterWindowMs = 1000 WHERE afterWindowMs = 300")
                 db.execSQL("UPDATE settings SET refractoryMs = 300 WHERE refractoryMs = 150")

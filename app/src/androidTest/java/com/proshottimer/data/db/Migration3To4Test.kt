@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The v3 to v4 upgrade (ISSF 2025 rulebook). The schema is not exported, so the
+ * The v3 to v4 upgrade (ISSF 2025 rulebook). The schema was not exported then, so the
  * v3 database is built from the DDL a real v3 install holds (taken from a phone
  * running the 0.1.0 build), filled with rows, and opened through Room with the
  * production migration. Room's own schema validation then fails the open if the
@@ -114,8 +114,8 @@ class Migration3To4Test {
         "INSERT INTO program_blocks (id, programId, orderIndex, scopeCode, restMs, note) " +
             "VALUES ($id, 1, $order, '$code', 30000, NULL)"
 
-    private companion object {
-        const val TEST_DB = "migration-3-4-test.db"
+    internal companion object {
+        private const val TEST_DB = "migration-3-4-test.db"
 
         /** The tables of a v3 install, as sqlite_master shows them (1->2 added dryCalibrated by ALTER). */
         val V3_SCHEMA = listOf(
