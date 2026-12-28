@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Manual composition root. The object graph is small enough that Hilt would be
- * more ceremony than benefit (spec 3 explicitly allows this).
+ * more ceremony than benefit.
  */
 class AppContainer(app: Application) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

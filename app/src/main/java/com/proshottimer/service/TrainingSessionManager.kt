@@ -129,7 +129,7 @@ class TrainingSessionManager(
      * Runs a program: block plans concatenated into ONE schedule, so the
      * inter-series rest doubles as the "next block" transition. Dry-fire
      * detector settings apply only when every block is dry-fire (mixed
-     * programs use the live-fire preset; noted in the README).
+     * programs use the live-fire preset; see docs/ARCHITECTURE.md).
      */
     suspend fun startProgram(blocks: List<ScopeParam>, micPermitted: Boolean) {
         val stopsBefore = stops

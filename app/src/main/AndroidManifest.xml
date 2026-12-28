@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Shot detection. Denial degrades to cues-only mode; never blocks training. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -30,7 +31,8 @@
         android:icon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:localeConfig="@xml/locales_config"
-        android:theme="@style/Theme.ProShotTimer">
+        android:theme="@style/Theme.ProShotTimer"
+        tools:targetApi="33">
 
         <!-- Persists the in-app language choice on pre-Android-13 devices. -->
         <service
@@ -45,7 +47,8 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:showWhenLocked="true"
-            android:configChanges="orientation|screenSize|keyboardHidden">
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            tools:targetApi="27">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

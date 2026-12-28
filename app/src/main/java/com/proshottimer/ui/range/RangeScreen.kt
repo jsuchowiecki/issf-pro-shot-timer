@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The glanceable full-screen cue view. The color field IS the authoritative
- * timing signal (spec 4.1): red = closed, green = open, red + amber = READY.
+ * timing signal: red = closed, green = open. See [RangeField] for how it is drawn.
  */
 @Composable
 fun RangeScreen(nav: NavHostController, scopeCode: String) {
@@ -74,7 +74,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
         started = true
     }
 
-    // Mic denial degrades to cues-only, never blocks (spec 7). Notification
+    // Mic denial degrades to cues-only, never blocks. Notification
     // permission (13+) rides along so the foreground-service chip is visible;
     // its result gates nothing.
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -104,7 +104,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
         if (!started && !permissionAsked) {
             permissionAsked = true
             // Dry-fire without a calibrated ambient floor floods the review with
-            // false onsets - nudge once per uncalibrated state (spec 7).
+            // false onsets - nudge once per uncalibrated state.
             val isDryFire = !scopeCode.startsWith("PROGRAM~") &&
                 ScopeParam.decode(scopeCode).event == IssfEvent.DRY_FIRE
             if (isDryFire && !container.settings.get().dryCalibrated) {
@@ -240,7 +240,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
             onStop = { nav.leave(Routes.RANGE) },
         )
 
-        // Post-series feedback + correction, sharing the screen (spec 11).
+        // Post-series feedback + correction, sharing the screen.
         pending?.let { p ->
             ReviewSheet(
                 pending = p,
