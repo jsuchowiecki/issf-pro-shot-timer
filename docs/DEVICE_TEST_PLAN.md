@@ -98,9 +98,11 @@ produce a wrong result.
 | 3 | Screen-lock attempt | mid-window | FLAG_KEEP_SCREEN_ON prevents timeout; manual power press aborts like backgrounding. |
 | 4 | Bluetooth connect/disconnect | mid-series | Warning banner toggles; window boundaries unchanged (verify vs a stopwatch video). |
 | 4b | Bluetooth headphones on or off, early sound set | mid-series | The next tone comes from the device in use. From the phone's speaker it is not early. |
-| 5 | Low battery / Doze | 240 s Precision window | Foreground service + wake lock keep the timer exact; verify final duration. |
+| 5 | Low battery / Doze | 240 s Precision window | The lit screen keeps the timer exact; verify final duration. |
 | 6 | Audio focus loss (other app plays) | mid-window | Same as call: abort loudly. |
 | 7 | Background + resume | during rest | Session pauses; resume continues with correct remaining rest. |
+| 7b | Background for 10 min, then resume | during rest | Still paused, with the saved series kept; or, if Android closed the app, it opens on Home and the saved series are in Progress. |
+| 7c | Background, then resume | during rest | The microphone works again: the next series detects shots and shows none you did not fire. |
 | 8 | Pause/Resume | any phase | Countdown freezes and resumes; subsequent windows still nominal length. |
 
 ## 5. Localization render check

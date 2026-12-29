@@ -244,10 +244,6 @@
         <item quantity="other">%1$d series</item>
     </plurals>
 
-    <!-- Service -->
-    <string name="notification_channel">Training session</string>
-    <string name="notification_session_running">Training session running — timing protected</string>
-
     <!-- Common -->
     <string name="action_back">Back</string>
     <string name="action_less">%1$s: less</string>

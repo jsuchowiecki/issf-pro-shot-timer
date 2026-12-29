@@ -246,10 +246,6 @@
         <item quantity="other">%1$d serii</item>
     </plurals>
 
-    <!-- Usługa -->
-    <string name="notification_channel">Sesja treningowa</string>
-    <string name="notification_session_running">Trwa sesja treningowa — pomiar czasu chroniony</string>
-
     <!-- Wspólne -->
     <string name="action_back">Wstecz</string>
     <string name="action_less">%1$s: mniej</string>

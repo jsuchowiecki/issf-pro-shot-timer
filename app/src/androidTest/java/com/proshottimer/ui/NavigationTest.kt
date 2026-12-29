@@ -2,7 +2,6 @@ package com.proshottimer.ui
 
 import android.Manifest
 import android.content.pm.ActivityInfo
-import android.os.Build
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -47,12 +46,7 @@ import org.junit.runner.RunWith
 class NavigationTest {
 
     /** All the range screen asks for, so that no system dialog covers it. */
-    @get:Rule(order = 0) val permissions: GrantPermissionRule = GrantPermissionRule.grant(
-        *listOfNotNull(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= 33 },
-        ).toTypedArray(),
-    )
+    @get:Rule(order = 0) val permissions: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
     @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
 
     private val programs get() = (rule.activity.application as App).container.programs

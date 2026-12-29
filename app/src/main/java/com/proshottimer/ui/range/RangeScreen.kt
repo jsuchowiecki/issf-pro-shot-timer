@@ -76,29 +76,20 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
         started = true
     }
 
-    // Mic denial degrades to cues-only, never blocks. Notification
-    // permission (13+) rides along so the foreground-service chip is visible;
-    // its result gates nothing.
+    // Mic denial degrades to cues-only, never blocks.
     val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { grants ->
-        uiScope.launch { startSession(grants[Manifest.permission.RECORD_AUDIO] == true) }
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        uiScope.launch { startSession(micPermitted = granted) }
     }
 
     fun requestPermissionsAndStart() {
         val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        val notifNeeded = android.os.Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        if (micGranted && !notifNeeded) {
+        if (micGranted) {
             uiScope.launch { startSession(micPermitted = true) }
         } else {
-            val perms = buildList {
-                add(Manifest.permission.RECORD_AUDIO)
-                if (android.os.Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            permissionLauncher.launch(perms.toTypedArray())
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
@@ -139,7 +130,8 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
 
     val settings by container.settings.flow().collectAsState(initial = SettingsEntity())
 
-    // Screen must stay awake for the whole session (150 s / 240 s windows).
+    // Screen must stay awake for the whole session (150 s / 240 s windows). A lit screen in front
+    // also keeps the CPU and the microphone going; without it onAppBackgrounded ends or pauses the timing.
     val view = LocalView.current
     DisposableEffect(Unit) {
         val activity = view.context as android.app.Activity

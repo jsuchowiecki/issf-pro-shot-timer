@@ -192,9 +192,6 @@ class TrainingSessionManager(
             return@withContext
         }
         sessionDbId = sessionId
-        // A microphone-type foreground service without RECORD_AUDIO throws a
-        // SecurityException on Android 14+; cues-only sessions use playback only.
-        SessionForegroundService.start(context, withMicrophone = micPermitted)
         silenceInterruptions()
 
         scope.launch {
@@ -365,7 +362,6 @@ class TrainingSessionManager(
         seriesEvents = emptyList()
         seriesScopeLabels = emptyList()
         sessionDbId = null
-        SessionForegroundService.stop(context)
     }
 
     /* ----------------------------------------------------- volume override */
