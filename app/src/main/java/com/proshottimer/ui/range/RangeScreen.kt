@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,13 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
     val uiScope = rememberCoroutineScope()
 
     var started by remember { mutableStateOf(manager.isActive) }
+    // Android closed the app during the session and now restores this screen, but the session is gone.
+    // Starting a new one unasked would look like the old one, so go Home, where Progress has what was saved.
+    var ranBefore by rememberSaveable { mutableStateOf(false) }
+    val sessionLost = remember { ranBefore && !manager.isActive }
+    LaunchedEffect(started) { if (started) ranBefore = true }
+    LaunchedEffect(Unit) { if (sessionLost) nav.popBackStack(Routes.HOME, inclusive = false) }
+
     var permissionAsked by remember { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
     var calibrationNudge by remember { mutableStateOf(false) }
@@ -76,34 +84,25 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
         started = true
     }
 
-    // Mic denial degrades to cues-only, never blocks. Notification
-    // permission (13+) rides along so the foreground-service chip is visible;
-    // its result gates nothing.
+    // Mic denial degrades to cues-only, never blocks.
     val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { grants ->
-        uiScope.launch { startSession(grants[Manifest.permission.RECORD_AUDIO] == true) }
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        uiScope.launch { startSession(micPermitted = granted) }
     }
 
     fun requestPermissionsAndStart() {
         val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        val notifNeeded = android.os.Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        if (micGranted && !notifNeeded) {
+        if (micGranted) {
             uiScope.launch { startSession(micPermitted = true) }
         } else {
-            val perms = buildList {
-                add(Manifest.permission.RECORD_AUDIO)
-                if (android.os.Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            permissionLauncher.launch(perms.toTypedArray())
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
     LaunchedEffect(scopeCode) {
-        if (!started && !permissionAsked) {
+        if (!started && !permissionAsked && !sessionLost) {
             permissionAsked = true
             // Dry-fire without a calibrated ambient floor floods the review with
             // false onsets - nudge once per uncalibrated state.
@@ -139,7 +138,8 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
 
     val settings by container.settings.flow().collectAsState(initial = SettingsEntity())
 
-    // Screen must stay awake for the whole session (150 s / 240 s windows).
+    // Screen must stay awake for the whole session (150 s / 240 s windows). A lit screen in front
+    // also keeps the CPU and the microphone going; without it onAppBackgrounded ends or pauses the timing.
     val view = LocalView.current
     DisposableEffect(Unit) {
         val activity = view.context as android.app.Activity

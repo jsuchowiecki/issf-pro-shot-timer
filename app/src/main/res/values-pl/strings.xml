@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ISSF Pro Shot Timer</string>
+    <string name="app_name">ISSF 25m Pistol Timer</string>
 
     <!-- Ekran główny -->
     <string name="event_rfpm">Pistolet szybkostrzelny 25&#160;m</string>
@@ -246,10 +246,6 @@
         <item quantity="other">%1$d serii</item>
     </plurals>
 
-    <!-- Usługa -->
-    <string name="notification_channel">Sesja treningowa</string>
-    <string name="notification_session_running">Trwa sesja treningowa — pomiar czasu chroniony</string>
-
     <!-- Wspólne -->
     <string name="action_back">Wstecz</string>
     <string name="action_less">%1$s: mniej</string>
@@ -323,4 +319,9 @@
     <string name="export_csv">Zapisz jako CSV</string>
     <string name="export_done">Zapisano.</string>
     <string name="export_failed">Nie udało się zapisać pliku. Wybierz inne miejsce.</string>
+
+    <!-- Polityka prywatności. To samo jest w docs/privacy.html; zmieniaj oba. -->
+    <string name="privacy_title">Polityka prywatności</string>
+    <string name="privacy_text">Wydawcą aplikacji jest %1$s. Pytania o prywatność: %2$s.\n\nAplikacja nie ma dostępu do internetu, kont, reklam ani analityki. Nic, co w niej robisz, nie trafia do wydawcy.\n\nMikrofon. Podczas sesji i kalibracji aplikacja nasłuchuje strzałów, a przy pomiarze opóźnienia słuchawek Bluetooth własnych sygnałów. Dźwięk jest analizowany w pamięci telefonu i od razu usuwany. Nigdy nie jest nagrywany, zapisywany ani wysyłany. Zostaje tylko czas i głośność wykrytego dźwięku. Możesz nie zgodzić się na mikrofon i dodawać strzały ręcznie.\n\nHistoria treningów. Sesje, strzały, programy i ustawienia są zapisane tylko w tym telefonie. Jeśli w ustawieniach Androida jest włączona kopia zapasowa, Android może skopiować je na Twoje konto Google. Wydawca nie widzi tej kopii.\n\nEksport. Plik CSV powstaje tylko na Twoje polecenie, w miejscu, które wybierzesz. O jego dalszym losie decydujesz Ty.\n\nTryb Nie przeszkadzać. Jeśli włączysz tę opcję, aplikacja wycisza połączenia i powiadomienia podczas sesji. Nie odczytuje ich.\n\nUsuwanie. Dane zostają do wyczyszczenia pamięci aplikacji w ustawieniach Androida albo do jej odinstalowania. Kopię zapasową usuniesz na swoim koncie Google.\n\nGoogle Play może przekazywać wydawcy anonimowe statystyki instalacji i awarii. Opisuje je polityka prywatności Google.</string>
+    <string name="privacy_close">Zamknij</string>
 </resources>

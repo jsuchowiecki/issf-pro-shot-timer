@@ -1,4 +1,4 @@
-# ISSF Pro Shot Timer
+# ISSF 25m Pistol Timer
 
 [![CI](https://github.com/jsuchowiecki/issf-pro-shot-timer/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jsuchowiecki/issf-pro-shot-timer/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -81,6 +81,7 @@ flowchart LR
 | [RULES.md](docs/RULES.md) | ISSF rules used, and the definition of every metric |
 | [DETECTION.md](docs/DETECTION.md) | How shots are heard, how that is measured, where it goes wrong |
 | [TESTING.md](docs/TESTING.md) | Test strategy, risks, rule-to-test traceability, known gaps |
+| [RELEASE.md](docs/RELEASE.md) | Signing and building a release for Google Play |
 | [DEVICE_TEST_PLAN.md](docs/DEVICE_TEST_PLAN.md) | What needs a phone, a range, or both |
 
 **Built with:** Kotlin, Jetpack Compose, Room, coroutines, Oboe (C++), JUnit 5, Compose UI
@@ -98,7 +99,7 @@ You need JDK 17 and the Android SDK. The NDK and CMake install themselves on the
 ./gradlew :app:connectedDebugAndroidTest         # needs a phone or an emulator
 ```
 
-Minimum Android 8.0 (API 26), target API 35.
+Minimum Android 8.0 (API 26), target API 36.
 
 ## Not included
 

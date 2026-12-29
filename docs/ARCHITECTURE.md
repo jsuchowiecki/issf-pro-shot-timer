@@ -24,7 +24,6 @@ app/
   service/    SessionPlayer (schedule playback on the monotonic clock)
               ShotDetectionController (capture -> domain detector)
               TrainingSessionManager (owns a live session)
-              SessionForegroundService (wake lock, Doze protection)
   audio/      Oboe engine (native) + Java fallback, cue tones, spoken commands
   ui/         Compose screens (home, scope picker, range, review,
               programs, progress, settings), MVVM-lite
@@ -45,6 +44,12 @@ zones); the monotonic clock cannot, and it keeps counting in Doze. The visual
 transition is the authoritative signal because a screen commit is ~one frame
 (≈16 ms) from the scheduled instant, well inside the ±50 ms budget, whereas
 audio output latency is device- and route-dependent.
+
+**Why no foreground service.** A session is only timed while its screen is in front: leaving
+it aborts an open window and pauses the rest. The range screen stays lit, and Android neither
+dozes nor mutes the microphone of an app in front. A service would only have kept the
+microphone open while nothing was being timed. The price: Android may close a session that
+stays paused in the background for long. Its saved series are kept.
 
 **Why Oboe, not MediaPlayer/SoundPool.** MediaPlayer has decoder spin-up and
 unbounded start latency; SoundPool gives no latency guarantees and re-mixes

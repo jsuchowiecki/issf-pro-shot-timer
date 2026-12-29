@@ -7,3 +7,9 @@ local.properties
 .cxx/
 captures/
 .kotlin/
+
+# Signing keys never belong here
+*.p12
+*.jks
+*.keystore
+*.aab

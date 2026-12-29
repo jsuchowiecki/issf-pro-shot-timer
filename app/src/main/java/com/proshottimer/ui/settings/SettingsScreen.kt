@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -412,9 +413,37 @@ fun SettingsScreen(nav: NavHostController) {
                     )
                 }
         }
+
+        HorizontalDivider(color = Ink.Line)
+
+        // Google Play wants the policy inside the app too. As text it can be read on a range without signal.
+        var showPrivacy by remember { mutableStateOf(false) }
+        SecondaryButton(
+            stringResource(R.string.privacy_title),
+            onClick = { showPrivacy = true },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (showPrivacy) PrivacyPolicy(onClose = { showPrivacy = false })
     }
     }
 }
+
+@Composable
+private fun PrivacyPolicy(onClose: () -> Unit) = AlertDialog(
+    onDismissRequest = onClose,
+    title = { Text(stringResource(R.string.privacy_title)) },
+    text = {
+        Text(
+            stringResource(
+                R.string.privacy_text,
+                stringResource(R.string.publisher_name),
+                stringResource(R.string.publisher_email),
+            ),
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+        )
+    },
+    confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.privacy_close)) } },
+)
 
 @Composable
 private fun caliberLabel(preset: CaliberPreset): String = stringResource(
