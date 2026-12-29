@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.proshottimer.R
@@ -124,6 +126,32 @@ fun SecondaryButton(
         contentPadding = PaddingValues(horizontal = Space.m, vertical = Space.s),
         modifier = modifier.heightIn(min = minHeight),
     ) { Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
+}
+
+/**
+ * Buttons side by side, each as wide as its text and an equal share of what is left, so that a long
+ * label keeps to one line where equal widths would break it. Equal widths if there is not enough room.
+ */
+@Composable
+fun ButtonRow(modifier: Modifier = Modifier, buttons: @Composable () -> Unit) {
+    Layout(buttons, modifier) { measurables, constraints ->
+        val gap = Space.s.roundToPx()
+        val room = constraints.maxWidth - gap * (measurables.size - 1)
+        val natural = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val spare = room - natural.sum()
+        val widths = natural.map { if (spare >= 0) it + spare / measurables.size else room / measurables.size }
+        val height = measurables.zip(widths).maxOf { (button, width) -> button.minIntrinsicHeight(width) }
+        val placeables = measurables.zip(widths).map { (button, width) ->
+            button.measure(Constraints(minWidth = width, maxWidth = width, minHeight = height))
+        }
+        layout(constraints.maxWidth, placeables.maxOf { it.height }) {
+            var x = 0
+            placeables.forEach {
+                it.placeRelative(x, 0)
+                x += it.width + gap
+            }
+        }
+    }
 }
 
 /** A full-width row under a hairline; the building block of every list. */

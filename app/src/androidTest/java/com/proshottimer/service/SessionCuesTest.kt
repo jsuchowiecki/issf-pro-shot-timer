@@ -141,6 +141,22 @@ class SessionCuesTest {
         assertEquals(1, log.names().count { it == "tone CLOSE" })
     }
 
+    /** It used to show nothing and then open the window at once on Resume. */
+    @Test
+    fun advanceDuringAPauseSkipsNothing() = runBlocking {
+        play(schedule(exposures = 1)) { 0 }
+        waitFor(RangePhase.READY)
+        player.pause()
+        val left = player.state.value.phaseRemainingMs
+        assertTrue("Nothing left to skip", left > 100)
+        player.advance()
+        player.resume()
+        val resumedAt = System.nanoTime()
+        waitFor(RangePhase.OPEN)
+        val waited = (System.nanoTime() - resumedAt) / 1_000_000
+        assertTrue("Opened $waited ms after Resume, with $left ms left", waited > left - 100)
+    }
+
     @Test
     fun aDuelSeriesHasOneAttentionAndUnloadComesAfterTheLateShots() = runBlocking {
         play(schedule(exposures = 3, loadPhase = true)) { 0 }

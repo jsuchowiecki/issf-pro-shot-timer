@@ -322,9 +322,11 @@ class SessionPlayer(
     /**
      * Manual advance: closes the currently open window early. The schedule is
      * collapsed (pure domain operation) so the recorded window carries the
-     * actual elapsed time, not the nominal duration.
+     * actual elapsed time, not the nominal duration. Does nothing while paused:
+     * a skip that shows only after Resume could open a window unannounced.
      */
     fun advance() {
+        if (_state.value.phase == RangePhase.PAUSED) return
         val w = openWindow ?: return skipPhase()
         val elapsed = (sessionNowMs() - w.openAtMs).coerceIn(0, w.nominalDurationMs)
         schedule = schedule.collapseWindow(w.index, elapsed)

@@ -32,6 +32,8 @@ class RangeFieldTest {
     private var longWindow by mutableStateOf(false)
     private var stops = 0
 
+    private fun text(id: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
+
     private fun show() = rule.setContent {
         ProShotTimerTheme {
             RangeField(
@@ -91,5 +93,27 @@ class RangeFieldTest {
         rule.onNodeWithTag("hold_advance").assertExists()
         state = state.copy(phase = RangePhase.READY)
         rule.onNodeWithTag("hold_advance").assertDoesNotExist()
+    }
+
+    /** The review closes a few frames before the rest begins; "REVIEW 0.0" used to flash up in between. */
+    @Test
+    fun nothingIsDrawnBehindTheReview() {
+        state = state.copy(phase = RangePhase.REVIEW, phaseRemainingMs = 0)
+        show()
+        rule.onNodeWithTag("range_countdown").assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.phase_review)).assertDoesNotExist()
+        state = state.copy(phase = RangePhase.REST, phaseRemainingMs = 60_000)
+        rule.onNodeWithTag("range_countdown").assertExists()
+    }
+
+    @Test
+    fun advanceIsNotOfferedWhilePaused() {
+        state = state.copy(phase = RangePhase.REST, phaseRemainingMs = 60_000)
+        show()
+        rule.onNodeWithText(text(R.string.range_advance)).assertExists()
+        state = state.copy(phase = RangePhase.PAUSED, pausedFrom = RangePhase.REST)
+        rule.onNodeWithText(text(R.string.range_advance)).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.range_resume)).assertExists()
+        rule.onNodeWithText(text(R.string.range_stop)).assertExists()
     }
 }

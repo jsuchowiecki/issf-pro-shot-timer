@@ -1,12 +1,16 @@
 package com.proshottimer.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -20,6 +24,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.proshottimer.App
@@ -31,9 +37,12 @@ import com.proshottimer.domain.engine.WindowInfo
 import com.proshottimer.domain.model.SeriesSpec
 import com.proshottimer.domain.model.ShotSource
 import com.proshottimer.service.PendingSeries
+import com.proshottimer.ui.common.ButtonRow
+import com.proshottimer.ui.common.SecondaryButton
 import com.proshottimer.ui.review.ReviewSheet
 import com.proshottimer.ui.theme.ProShotTimerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -181,5 +190,21 @@ class ReviewSheetTest {
             text(R.string.timeline_missed, 1) + ", " + text(R.string.timeline_uncertain, 1)
         rule.onNodeWithContentDescription(expected).assertExists()
         rule.onNodeWithText(text(R.string.review_ot, "%.3f".format(0.2))).assertExists()
+    }
+
+    /** "Dodaj strzał" broke into two lines while its neighbours had room to spare. */
+    @Test
+    fun aLongButtonLabelTakesTheRoomItsNeighboursDoNotNeed() {
+        rule.setContent {
+            Box(Modifier.width(328.dp)) {
+                ButtonRow { listOf("Dodaj strzał", "Cofnij", "Odrzuć").forEach { SecondaryButton(it, onClick = {}) } }
+            }
+        }
+        val bounds = listOf("Dodaj strzał", "Cofnij", "Odrzuć").map { rule.onNodeWithText(it).getUnclippedBoundsInRoot() }
+        val (long, short, last) = bounds
+        assertEquals(short.height.value, long.height.value, 0.5f)
+        assertTrue(long.width > short.width)
+        assertTrue(last.right <= 329.dp)
+        assertTrue(bounds.all { it.width >= 48.dp && it.height >= 48.dp })
     }
 }

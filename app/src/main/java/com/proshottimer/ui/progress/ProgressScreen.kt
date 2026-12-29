@@ -41,8 +41,8 @@ import com.proshottimer.R
 import com.proshottimer.data.db.SeriesResultEntity
 import com.proshottimer.data.db.SessionEntity
 import com.proshottimer.data.export.HistoryExport
+import com.proshottimer.data.repo.JudgedSeries
 import com.proshottimer.domain.analysis.AnalyzedShot
-import com.proshottimer.domain.analysis.SeriesAnalysis
 import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.stats.AggregateStats
 import com.proshottimer.domain.stats.SeriesStatsPoint
@@ -61,6 +61,7 @@ import com.proshottimer.ui.common.formatThousandths
 import com.proshottimer.ui.common.seriesKindLabel
 import com.proshottimer.ui.common.seriesLabel
 import com.proshottimer.ui.open
+import com.proshottimer.ui.review.verdictText
 import com.proshottimer.ui.theme.Ink
 import com.proshottimer.ui.theme.Space
 import java.text.DateFormat
@@ -75,7 +76,7 @@ import kotlinx.coroutines.launch
 fun ProgressScreen(nav: NavHostController) {
     val container = appContainer()
     val sessions by remember { container.training.sessionsWithCounts() }.collectAsState(initial = null)
-    val points by produceState(emptyList<SeriesStatsPoint>(), sessions) { value = container.training.statsPoints() }
+    val points by produceState<List<SeriesStatsPoint>?>(null, sessions) { if (sessions != null) value = container.training.statsPoints() }
     val locale = LocalConfiguration.current.locales[0]
     val format = remember(locale) { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale) }
     val context = LocalContext.current
@@ -96,12 +97,13 @@ fun ProgressScreen(nav: NavHostController) {
     // Read once per composition, so that the list can't see one of them change halfway through measuring.
     val rows = sessions
     val trend = points
-    val kindsBySession = remember(points) { points.groupBy({ it.sessionId }, { it.kind }).mapValues { (_, kinds) -> kinds.distinct() } }
+    val kindsBySession = remember(points) { points.orEmpty().groupBy({ it.sessionId }, { it.kind }).mapValues { (_, kinds) -> kinds.distinct() } }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         ScreenTitle(stringResource(R.string.home_progress), onBack = { nav.back() })
-        LazyColumn(Modifier.fillMaxSize()) {
-            if (rows?.isEmpty() == true) {
+        // Only once everything is there: rows arriving in turn would move the place the list was left at.
+        if (rows != null && trend != null) LazyColumn(Modifier.fillMaxSize()) {
+            if (rows.isEmpty()) {
                 item {
                     Text(
                         stringResource(R.string.progress_empty),
@@ -111,7 +113,7 @@ fun ProgressScreen(nav: NavHostController) {
                 }
             }
             if (trend.isNotEmpty()) item { Trends(trend, chosenKind, onChoose = { chosenKind = it }) }
-            if (!rows.isNullOrEmpty()) {
+            if (rows.isNotEmpty()) {
                 item {
                     Column(
                         Modifier.padding(start = Space.l, end = Space.l, top = Space.xl, bottom = Space.s),
@@ -139,7 +141,7 @@ fun ProgressScreen(nav: NavHostController) {
                     }
                 }
             }
-            items(rows.orEmpty(), key = { it.session.id }) { row ->
+            items(rows, key = { it.session.id }) { row ->
                 ListRow(onClick = { nav.open(Routes.sessionDetail(row.session.id)) }) {
                     Column(Modifier.weight(1f)) {
                         Text(format.format(Date(row.session.startedAtEpochMs)), style = MaterialTheme.typography.titleMedium)
@@ -260,7 +262,7 @@ fun SessionDetailScreen(nav: NavHostController, sessionId: Long) {
 @Composable
 private fun SeriesRow(s: SeriesResultEntity) {
     val container = appContainer()
-    val analysis by produceState<SeriesAnalysis?>(null, s) { value = container.training.analysisOf(s) }
+    val judged by produceState<JudgedSeries?>(null, s) { value = container.training.judge(s) }
     ListRow {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             val kind = SeriesKind.fromName(s.seriesKind)
@@ -272,8 +274,9 @@ private fun SeriesRow(s: SeriesResultEntity) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = Ink.Dim,
             )
-            Text(s.verdictText, style = MaterialTheme.typography.titleMedium)
-            analysis?.shots?.takeIf { it.isNotEmpty() }?.let { ShotTimes(it) }
+            // Worded now, not when it was saved, so that it follows the language. One empty line until it is there.
+            Text(judged?.let { verdictText(it.verdict, it.detected) }.orEmpty(), style = MaterialTheme.typography.titleMedium)
+            judged?.analysis?.shots?.takeIf { it.isNotEmpty() }?.let { ShotTimes(it) }
             s.actualElapsedMs?.let {
                 Text(
                     stringResource(R.string.series_advanced, formatSeconds(it)),

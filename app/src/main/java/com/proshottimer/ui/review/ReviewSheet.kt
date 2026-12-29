@@ -38,6 +38,7 @@ import com.proshottimer.domain.model.SeriesKind
 import com.proshottimer.domain.model.ShotSource
 import com.proshottimer.service.PendingSeries
 import com.proshottimer.service.TrainingSessionManager
+import com.proshottimer.ui.common.ButtonRow
 import com.proshottimer.ui.common.ConfirmDialog
 import com.proshottimer.ui.common.Figure
 import com.proshottimer.ui.common.Notice
@@ -48,6 +49,7 @@ import com.proshottimer.ui.common.formatThousandths
 import com.proshottimer.ui.common.seriesLabel
 import com.proshottimer.ui.theme.Ink
 import com.proshottimer.ui.theme.Space
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -176,7 +178,8 @@ fun ReviewSheet(
     fun save() {
         if (draft.closing) return
         draft.closing = true
-        scope.launch {
+        // Undispatched: a screen recreated before the first step would leave Save switched off and nothing saved.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             // To the end, even if the screen is recreated meanwhile: half a save would be saved again.
             withContext(NonCancellable) { manager.saveReviewed(draft.current, verdict) }
             onClosed()
@@ -214,17 +217,17 @@ fun ReviewSheet(
                     }
                 }
                 val edits = @Composable { m: Modifier ->
-                    Row(m, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                        SecondaryButton(stringResource(R.string.review_add_shot), ::add, Modifier.weight(1f))
+                    ButtonRow(m) {
+                        SecondaryButton(stringResource(R.string.review_add_shot), ::add)
                         SecondaryButton(
-                            stringResource(R.string.review_undo), ::undo, Modifier.weight(1f),
+                            stringResource(R.string.review_undo), ::undo,
                             enabled = undoStack.isNotEmpty(),
                         )
                         SecondaryButton(
                             stringResource(R.string.review_discard),
                             // An empty series is nothing to lose.
                             { if (draft.current.corrected.isEmpty() && draft.current.uncertain.isEmpty()) discard() else confirmDiscard = true },
-                            Modifier.weight(1f), enabled = !draft.closing,
+                            enabled = !draft.closing,
                         )
                     }
                 }

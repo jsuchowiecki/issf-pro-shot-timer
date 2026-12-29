@@ -58,7 +58,7 @@ data class SeriesResultEntity(
     val actualElapsedMs: Long? = null,
     val expectedShots: Int,
     val firstShotReactionMs: Long? = null,
-    /** Cached verdict for list display; full feedback is recomputed from shots. */
+    /** The verdict as worded at the time. Screens judge the series again, in the language of today. */
     val verdictText: String,
     val programBlockId: Long? = null,
     /** A sighting series: kept in History, left out of Statistics. */
