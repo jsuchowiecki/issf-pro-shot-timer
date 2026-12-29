@@ -40,5 +40,7 @@ be reset in Play Console, but that takes days.
 5. Upload `app-release.aab` to the internal testing track, install it from Play on a phone,
    run one session with real shots, and only then promote it.
 
-The privacy policy is in the app (`privacy_text`) and in [privacy.html](privacy.html), which has
-to be reachable without signing in. Change both together.
+The privacy policy is in the app (`privacy_text`) and in [privacy.html](privacy.html). Its public
+copy is `index.html` in the `pistol-timer-privacy` repository, shown at
+<https://jsuchowiecki.github.io/pistol-timer-privacy/>, the address given in Play Console.
+Change all three together.

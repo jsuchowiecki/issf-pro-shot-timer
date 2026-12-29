@@ -76,6 +76,18 @@ class NavigationTest {
         rule.onNodeWithText(text(R.string.home_repeat)).assertIsDisplayed()
     }
 
+    /** What Android does after closing the app in the background: the screens come back, the session does not. */
+    @Test
+    fun aSessionLostInTheBackgroundLeadsHomeAndNotToANewOne() {
+        val manager = (rule.activity.application as App).container.sessionManager
+        goToTheLine()
+        rule.runOnUiThread { manager.stop() }
+        rule.activityRule.scenario.recreate()
+        waitForText(text(R.string.home_programs))
+        rule.waitForIdle()
+        assertFalse("A new session started by itself", manager.isActive)
+    }
+
     @Test
     fun aCustomTimeOutsideTheRangeIsRefusedNotChanged() {
         open(R.string.event_rfpm)

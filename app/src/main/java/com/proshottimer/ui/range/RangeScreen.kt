@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,13 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
     val uiScope = rememberCoroutineScope()
 
     var started by remember { mutableStateOf(manager.isActive) }
+    // Android closed the app during the session and now restores this screen, but the session is gone.
+    // Starting a new one unasked would look like the old one, so go Home, where Progress has what was saved.
+    var ranBefore by rememberSaveable { mutableStateOf(false) }
+    val sessionLost = remember { ranBefore && !manager.isActive }
+    LaunchedEffect(started) { if (started) ranBefore = true }
+    LaunchedEffect(Unit) { if (sessionLost) nav.popBackStack(Routes.HOME, inclusive = false) }
+
     var permissionAsked by remember { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
     var calibrationNudge by remember { mutableStateOf(false) }
@@ -94,7 +102,7 @@ fun RangeScreen(nav: NavHostController, scopeCode: String) {
     }
 
     LaunchedEffect(scopeCode) {
-        if (!started && !permissionAsked) {
+        if (!started && !permissionAsked && !sessionLost) {
             permissionAsked = true
             // Dry-fire without a calibrated ambient floor floods the review with
             // false onsets - nudge once per uncalibrated state.
