@@ -24,8 +24,8 @@ be reset in Play Console, but that takes days.
 
 ## Every release
 
-1. Fill in `app/src/main/res/values/publisher.xml` and the `TODO`s in `docs/privacy.html`
-   (first release only). The signed build stops while they are missing from the first one.
+1. Check that the publisher in `app/src/main/res/values/publisher.xml` and `docs/privacy.html`
+   still matches the developer account in Play Console.
 2. Raise `versionCode` by one and set `versionName` in `app/build.gradle.kts`. Play never
    accepts the same `versionCode` twice.
 3. Run the [device test plan](DEVICE_TEST_PLAN.md) on a phone.
