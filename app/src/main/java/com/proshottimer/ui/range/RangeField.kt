@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.proshottimer.R
 import com.proshottimer.service.RangePhase
 import com.proshottimer.service.RangeState
+import com.proshottimer.ui.common.ButtonRow
 import com.proshottimer.ui.common.FitText
 import com.proshottimer.ui.common.Notice
 import com.proshottimer.ui.common.PrimaryButton
@@ -287,16 +288,16 @@ private fun Controls(
                 )
             }
         }
-        else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        else -> ButtonRow(Modifier.fillMaxWidth()) {
             val paused = phase == RangePhase.PAUSED
             SecondaryButton(
                 stringResource(if (paused) R.string.range_resume else R.string.range_pause),
                 if (paused) onResume else onPause,
-                Modifier.weight(1f), minHeight = height,
+                minHeight = height,
             )
             // Outside a series Advance only skips the load phase or a rest, and there is nothing to skip while time stands still.
-            if (!paused) SecondaryButton(stringResource(R.string.range_advance), onAdvance, Modifier.weight(1f), minHeight = height)
-            SecondaryButton(stringResource(R.string.range_stop), onAskStop, Modifier.weight(1f), minHeight = height)
+            if (!paused) SecondaryButton(stringResource(R.string.range_advance), onAdvance, minHeight = height)
+            SecondaryButton(stringResource(R.string.range_stop), onAskStop, minHeight = height)
         }
     }
 }

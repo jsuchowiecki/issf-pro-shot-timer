@@ -130,21 +130,34 @@ fun SecondaryButton(
 
 /**
  * Buttons side by side, each as wide as its text and an equal share of what is left, so that a long
- * label keeps to one line where equal widths would break it. Equal widths if there is not enough room.
+ * label keeps to one line where equal widths would break it. Very large text first breaks between
+ * words; where even single words don't fit, the buttons stand one above the other.
  */
 @Composable
 fun ButtonRow(modifier: Modifier = Modifier, buttons: @Composable () -> Unit) {
     Layout(buttons, modifier) { measurables, constraints ->
         val gap = Space.s.roundToPx()
-        val room = constraints.maxWidth - gap * (measurables.size - 1)
-        val natural = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
-        val spare = room - natural.sum()
-        val widths = natural.map { if (spare >= 0) it + spare / measurables.size else room / measurables.size }
-        val height = measurables.zip(widths).maxOf { (button, width) -> button.minIntrinsicHeight(width) }
-        val placeables = measurables.zip(widths).map { (button, width) ->
-            button.measure(Constraints(minWidth = width, maxWidth = width, minHeight = height))
+        val width = constraints.maxWidth
+        val room = width - gap * (measurables.size - 1)
+        val widths = listOf(
+            measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) },
+            measurables.map { it.minIntrinsicWidth(Constraints.Infinity) },
+        ).firstOrNull { it.sum() <= room }?.let { fitting -> fitting.map { it + (room - fitting.sum()) / fitting.size } }
+        if (widths == null) {
+            val stacked = measurables.map { it.measure(Constraints.fixedWidth(width)) }
+            return@Layout layout(width, stacked.sumOf { it.height } + gap * (stacked.size - 1)) {
+                var y = 0
+                stacked.forEach {
+                    it.placeRelative(0, y)
+                    y += it.height + gap
+                }
+            }
         }
-        layout(constraints.maxWidth, placeables.maxOf { it.height }) {
+        val height = measurables.zip(widths).maxOf { (button, w) -> button.minIntrinsicHeight(w) }
+        val placeables = measurables.zip(widths).map { (button, w) ->
+            button.measure(Constraints(minWidth = w, maxWidth = w, minHeight = height))
+        }
+        layout(width, placeables.maxOf { it.height }) {
             var x = 0
             placeables.forEach {
                 it.placeRelative(x, 0)

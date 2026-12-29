@@ -207,4 +207,14 @@ class ReviewSheetTest {
         assertTrue(last.right <= 329.dp)
         assertTrue(bounds.all { it.width >= 48.dp && it.height >= 48.dp })
     }
+
+    /** The largest text on a narrow phone used to break inside a word: "Advan / ce". */
+    @Test
+    fun buttonsThatDoNotFitSideBySideAreStacked() {
+        val labels = listOf("Pause", "Advance", "Stop")
+        rule.setContent { Box(Modifier.width(150.dp)) { ButtonRow { labels.forEach { SecondaryButton(it, onClick = {}) } } } }
+        val (pause, advance, stop) = labels.map { rule.onNodeWithText(it).getUnclippedBoundsInRoot() }
+        assertTrue(pause.bottom < advance.top && advance.bottom < stop.top)
+        assertEquals(pause.width.value, stop.width.value, 0.5f)
+    }
 }
