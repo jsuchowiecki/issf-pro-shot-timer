@@ -7,6 +7,7 @@ import com.proshottimer.data.db.AppDatabase
 import com.proshottimer.data.repo.CorrectedShot
 import com.proshottimer.data.repo.ScopeParam
 import com.proshottimer.data.repo.TrainingRepository
+import com.proshottimer.domain.analysis.Verdict
 import com.proshottimer.domain.engine.WindowInfo
 import com.proshottimer.domain.model.IssfEvent
 import com.proshottimer.domain.model.SeriesKind
@@ -16,7 +17,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -70,5 +73,26 @@ class LastDrillTest {
     fun aDrillThisVersionCannotReadIsNotOffered() = runBlocking {
         save(repo.startSession(0), "from another version", listOf(1_000))
         assertNull(repo.lastDrill().first())
+    }
+
+    /** A session's page words the verdict again, so it must come out as it did in the review. */
+    @Test
+    fun aStoredSeriesGetsTheVerdictOfItsReview() = runBlocking {
+        val session = repo.startSession(0)
+        suspend fun judge(vararg shots: Long) = repo.judge(repo.seriesById(save(session, "RFPM~SERIES~RFPM_6~5", shots.toList()))!!)
+        assertEquals(Verdict.CleanConsistent(0.0), judge(1_000, 2_000, 3_000, 4_000, 5_000).verdict)
+        assertEquals(Verdict.LateShot(5, 500), judge(1_000, 2_000, 3_000, 4_000, 6_500).verdict)
+        assertEquals(Verdict.EarlyShot(1, 200), judge(-200, 2_000, 3_000, 4_000, 5_000).verdict)
+        judge(1_000, 2_000).let {
+            assertEquals(Verdict.Shortfall(2, 5), it.verdict)
+            assertTrue(it.detected)
+        }
+    }
+
+    @Test
+    fun shotsEnteredByHandAreNotCalledDetectedLater() = runBlocking {
+        val id = save(repo.startSession(0), "RFPM~SERIES~RFPM_6~5", listOf(1_000, 2_000))
+        repo.updateCorrected(id, listOf(CorrectedShot(1_000, ShotSource.ADDED, isLate = false)), null, "")
+        assertFalse(repo.judge(repo.seriesById(id)!!).detected)
     }
 }

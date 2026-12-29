@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.proshottimer.R
@@ -124,6 +126,45 @@ fun SecondaryButton(
         contentPadding = PaddingValues(horizontal = Space.m, vertical = Space.s),
         modifier = modifier.heightIn(min = minHeight),
     ) { Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
+}
+
+/**
+ * Buttons side by side, each as wide as its text and an equal share of what is left, so that a long
+ * label keeps to one line where equal widths would break it. Very large text first breaks between
+ * words; where even single words don't fit, the buttons stand one above the other.
+ */
+@Composable
+fun ButtonRow(modifier: Modifier = Modifier, buttons: @Composable () -> Unit) {
+    Layout(buttons, modifier) { measurables, constraints ->
+        val gap = Space.s.roundToPx()
+        val width = constraints.maxWidth
+        val room = width - gap * (measurables.size - 1)
+        val widths = listOf(
+            measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) },
+            measurables.map { it.minIntrinsicWidth(Constraints.Infinity) },
+        ).firstOrNull { it.sum() <= room }?.let { fitting -> fitting.map { it + (room - fitting.sum()) / fitting.size } }
+        if (widths == null) {
+            val stacked = measurables.map { it.measure(Constraints.fixedWidth(width)) }
+            return@Layout layout(width, stacked.sumOf { it.height } + gap * (stacked.size - 1)) {
+                var y = 0
+                stacked.forEach {
+                    it.placeRelative(0, y)
+                    y += it.height + gap
+                }
+            }
+        }
+        val height = measurables.zip(widths).maxOf { (button, w) -> button.minIntrinsicHeight(w) }
+        val placeables = measurables.zip(widths).map { (button, w) ->
+            button.measure(Constraints(minWidth = w, maxWidth = w, minHeight = height))
+        }
+        layout(width, placeables.maxOf { it.height }) {
+            var x = 0
+            placeables.forEach {
+                it.placeRelative(x, 0)
+                x += it.width + gap
+            }
+        }
+    }
 }
 
 /** A full-width row under a hairline; the building block of every list. */

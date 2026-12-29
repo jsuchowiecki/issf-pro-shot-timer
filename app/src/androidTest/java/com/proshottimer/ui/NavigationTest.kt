@@ -1,6 +1,7 @@
 package com.proshottimer.ui
 
 import android.Manifest
+import android.content.pm.ActivityInfo
 import android.os.Build
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -201,6 +202,49 @@ class NavigationTest {
         } finally {
             runBlocking { db.sessions().delete(id) }
         }
+    }
+
+    /** The list used to come back a few rows further down. The verdict follows the language, whatever was stored. */
+    @Test
+    fun theSessionListIsWhereItWasLeft() {
+        val db = (rule.activity.application as App).container.db
+        val now = System.currentTimeMillis()
+        val ids = runBlocking {
+            (1..25).map { n ->
+                val id = db.sessions().insert(SessionEntity(startedAtEpochMs = now - n, endedAtEpochMs = now))
+                repeat(if (n == 12) 7 else 1) { i ->
+                    db.series().insertSeries(
+                        SeriesResultEntity(
+                            sessionId = id, recordedAtEpochMs = now - n, event = "RFPM", seriesKind = "RFPM_6", scopeLabel = "",
+                            repIndex = i, repCount = 7, windowDurationMs = 6_000, windowsPacked = "0:6000",
+                            expectedShots = 5, verdictText = "stored wording",
+                        ),
+                    )
+                }
+                id
+            }
+        }
+        try {
+            val marked = hasText(rule.activity.resources.getQuantityString(R.plurals.series_count, 7, 7))
+            tapUntilShown(hasText(text(R.string.home_progress)), hasText(text(R.string.kind_rfpm_6)))
+            rule.onNode(hasScrollToNodeAction()).performScrollToNode(marked)
+            val before = rule.onNode(marked).fetchSemanticsNode().positionInRoot.y
+            tapUntilShown(marked, hasText(text(R.string.verdict_no_shot_manual)))
+            rule.onNodeWithText("stored wording").assertDoesNotExist()
+            rule.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+            rule.waitUntil(5_000) { rule.onAllNodes(marked).fetchSemanticsNodes().isNotEmpty() && !shown(R.string.verdict_no_shot_manual) }
+            rule.waitForIdle()
+            assertEquals(before, rule.onNode(marked).fetchSemanticsNode().positionInRoot.y, 1f)
+        } finally {
+            runBlocking { ids.forEach { db.sessions().delete(it) } }
+        }
+    }
+
+    /** The app is always dark. Rebuilding the screen for the phone's dark mode lost the tap that was under way. */
+    @Test
+    fun darkModeDoesNotRebuildTheScreen() {
+        val info = rule.activity.packageManager.getActivityInfo(rule.activity.componentName, 0)
+        assertTrue(info.configChanges and ActivityInfo.CONFIG_UI_MODE != 0)
     }
 
     /** Each try leaves at another moment of the start: before, during and after the session is made. */

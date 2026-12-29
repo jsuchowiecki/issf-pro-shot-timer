@@ -101,7 +101,8 @@ Every fired series stores: the scheduled per-exposure open/close instants
 (`windowsPacked`), every sound heard with its loudness and confidence
 (immutable), the corrected shot set
 (with per-shot provenance DETECTED/ADDED/ADJUSTED), manual-advance actual
-elapsed time, and the cached verdict. Statistics are recomputed from the
+elapsed time, and the verdict as worded at the time. Statistics, and the verdicts
+shown in Progress, are recomputed from the
 corrected shots through the same analyzer that produced the on-the-spot
 feedback — one code path, no drift by construction.
 

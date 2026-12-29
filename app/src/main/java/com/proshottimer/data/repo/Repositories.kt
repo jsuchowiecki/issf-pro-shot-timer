@@ -8,8 +8,10 @@ import com.proshottimer.data.db.SessionEntity
 import com.proshottimer.data.db.SessionWithCount
 import com.proshottimer.data.db.SettingsEntity
 import com.proshottimer.data.db.ShotEntity
+import com.proshottimer.domain.analysis.FeedbackComputer
 import com.proshottimer.domain.analysis.SeriesAnalysis
 import com.proshottimer.domain.analysis.SeriesAnalyzer
+import com.proshottimer.domain.analysis.Verdict
 import com.proshottimer.domain.detection.DetectorConfig
 import com.proshottimer.domain.engine.WindowInfo
 import com.proshottimer.domain.export.ExportSeries
@@ -118,6 +120,9 @@ data class CorrectedShot(
 
 /** One sound as detected, never edited. [confidence] is null when the app itself set the sound aside. */
 data class RawOnset(val offsetMs: Long, val level: Float, val confidence: Float?)
+
+/** A stored series, judged again. [detected]: its shots were heard, not entered by hand. */
+data class JudgedSeries(val analysis: SeriesAnalysis, val verdict: Verdict, val detected: Boolean)
 
 /** The drill Home offers to repeat, with its result in the session it was last fired in. */
 data class LastDrill(val param: ScopeParam, val reactionMs: Double?, val shotsInWindow: Int, val shotsExpected: Int)
@@ -244,6 +249,19 @@ class TrainingRepository(private val db: AppDatabase) {
         SeriesAnalyzer.analyze(
             specOf(s), WindowsCodec.unpack(s.windowsPacked), db.series().shots(s.id, corrected = true).map { it.offsetMs },
         )
+
+    /** The verdict of a stored series, from the same data as the one in its review. */
+    suspend fun judge(s: SeriesResultEntity): JudgedSeries {
+        val analysis = analysisOf(s)
+        val sources = db.series().shots(s.id, corrected = true).map { it.source }
+        val heard = ShotSource.DETECTED.name in sources || db.series().shots(s.id, corrected = false).isNotEmpty()
+        return JudgedSeries(
+            analysis,
+            FeedbackComputer.compute(specOf(s), analysis).verdict,
+            // Whether the microphone was on is not stored; without a single sound on record, "recorded" is always true.
+            detected = heard && ShotSource.ADDED.name !in sources,
+        )
+    }
 
     private fun specOf(s: SeriesResultEntity) = specForKind(SeriesKind.fromName(s.seriesKind), s.windowDurationMs, s.expectedShots)
 

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.proshottimer.R
 import com.proshottimer.service.RangePhase
 import com.proshottimer.service.RangeState
+import com.proshottimer.ui.common.ButtonRow
 import com.proshottimer.ui.common.FitText
 import com.proshottimer.ui.common.Notice
 import com.proshottimer.ui.common.PrimaryButton
@@ -239,7 +240,9 @@ private fun Controls(
     onStop: () -> Unit,
 ) {
     val phase = state.phase
-    val height = if (wide) 64.dp else 84.dp
+    // The labels of a live series take two lines in Polish.
+    val live = phase == RangePhase.READY || phase == RangePhase.OPEN || phase == RangePhase.TAIL
+    val height = if (!wide) 84.dp else if (live) 72.dp else 64.dp
     when (phase) {
         // One unmissable target for a gloved hand, with Stop in reach but clearly second.
         RangePhase.ARMED -> {
@@ -285,16 +288,16 @@ private fun Controls(
                 )
             }
         }
-        else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        else -> ButtonRow(Modifier.fillMaxWidth()) {
             val paused = phase == RangePhase.PAUSED
             SecondaryButton(
                 stringResource(if (paused) R.string.range_resume else R.string.range_pause),
                 if (paused) onResume else onPause,
-                Modifier.weight(1f), minHeight = height,
+                minHeight = height,
             )
-            // Outside a series Advance only skips the load phase or a rest.
-            SecondaryButton(stringResource(R.string.range_advance), onAdvance, Modifier.weight(1f), minHeight = height)
-            SecondaryButton(stringResource(R.string.range_stop), onAskStop, Modifier.weight(1f), minHeight = height)
+            // Outside a series Advance only skips the load phase or a rest, and there is nothing to skip while time stands still.
+            if (!paused) SecondaryButton(stringResource(R.string.range_advance), onAdvance, minHeight = height)
+            SecondaryButton(stringResource(R.string.range_stop), onAskStop, minHeight = height)
         }
     }
 }
