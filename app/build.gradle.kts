@@ -7,14 +7,14 @@ plugins {
 
 android {
     namespace = "com.proshottimer"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.proshottimer"
         minSdk = 26 // AAudio / reliable low-latency audio requires API 26+
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndkVersion = "28.2.13676358" // r28+: 16 KB page-aligned native libs by default
@@ -52,9 +52,22 @@ android {
         jvmTarget = "17"
     }
 
+    // The upload key and its passwords live outside the repository, see docs/RELEASE.md.
+    // Without them the release is built unsigned, which Google Play refuses.
+    val uploadStore = providers.gradleProperty("shotTimer.uploadStore").orNull
+    if (uploadStore != null) {
+        signingConfigs.create("upload") {
+            storeFile = file(uploadStore)
+            storePassword = providers.gradleProperty("shotTimer.uploadStorePassword").get()
+            keyAlias = "upload"
+            keyPassword = storePassword // keytool's PKCS12 stores have a single password
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("upload")
         }
     }
 
@@ -70,6 +83,16 @@ android {
             "ObsoleteSdkInt", // the launcher icon is not found in an unversioned mipmap-anydpi
             "PluralsCandidate", // these sentences only appear with counts whose form does not change
         )
+    }
+}
+
+// A signed bundle is meant for the store: its privacy policy must name a real publisher.
+if (providers.gradleProperty("shotTimer.uploadStore").isPresent) {
+    val publisher = file("src/main/res/values/publisher.xml")
+    tasks.matching { it.name == "bundleRelease" }.configureEach {
+        doFirst {
+            check("TODO" !in publisher.readText()) { "Fill in the publisher's name and e-mail in $publisher first." }
+        }
     }
 }
 

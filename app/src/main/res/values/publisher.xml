@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown in the privacy policy. Must match the developer account in Google Play. -->
+<resources>
+    <string name="publisher_name" translatable="false">TODO publisher name</string>
+    <string name="publisher_email" translatable="false">TODO publisher e-mail</string>
+</resources>

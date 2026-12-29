@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ISSF Pro Shot Timer</string>
+    <string name="app_name">ISSF 25m Pistol Timer</string>
 
     <!-- Home -->
     <string name="event_rfpm">25m Rapid Fire Pistol</string>
@@ -317,4 +317,9 @@
     <string name="export_csv">Save as CSV</string>
     <string name="export_done">Saved.</string>
     <string name="export_failed">The file could not be saved. Try another place.</string>
+
+    <!-- Privacy policy. docs/privacy.html says the same; change both. -->
+    <string name="privacy_title">Privacy policy</string>
+    <string name="privacy_text">This app is published by %1$s. Questions about privacy: %2$s.\n\nThe app has no internet access, no account, no ads and no analytics. Nothing you do in it is sent to the publisher.\n\nMicrophone. During a session and during calibration the app listens for shots. The sound is examined in the phone’s memory and thrown away at once. It is never recorded, saved or sent. Only the time and loudness of a detected sound are kept. You can refuse the microphone and add shots by hand.\n\nTraining history. Your sessions, shots, programs and settings are stored on this phone only. If backup is on in Android’s settings, Android may copy them to your own Google account. The publisher cannot see that copy.\n\nExport. A CSV file is written only when you ask for it, to the place you choose. What happens to it afterwards is up to you.\n\nDo Not Disturb. If you turn this option on, the app silences calls and notifications during a session. It does not read them.\n\nDeleting. The data stays until you clear the app’s storage in Android’s settings or uninstall the app. Delete a backup copy in your Google account.\n\nGoogle Play may give the publisher anonymous statistics about installs and crashes. Google’s own privacy policy covers these.</string>
+    <string name="privacy_close">Close</string>
 </resources>
