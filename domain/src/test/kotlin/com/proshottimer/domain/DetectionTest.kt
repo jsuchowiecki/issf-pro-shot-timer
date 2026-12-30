@@ -80,24 +80,49 @@ class DetectionTest {
     }
 
     /**
+     * Muzzle blast at 500 ms and the quieter target impact heard back [impactAfterMs] later.
+     * The impact is above the detection threshold at sensitivity 0.5, so the detector
+     * reports it and only the refractory period can keep it from counting as a shot.
+     */
+    private fun shotWithImpact(impactAfterMs: Int): FloatArray {
+        val wave = waveform(2_000, burstsAtMs = listOf(500), burstAmplitude = 0.5f)
+        val impact = waveform(2_000, burstsAtMs = listOf(500 + impactAfterMs), burstAmplitude = 0.3f, noiseAmplitude = 0f)
+        for (i in wave.indices) wave[i] += impact[i]
+        return wave
+    }
+
+    /**
      * Regression test for the range bug observed 2026-07: on a 25 m range the
-     * bullet hitting the target is heard back at the line ~149 ms after the shot
-     * (flight ~76 ms + sound back ~73 ms for .22 LR). With the old 150 ms
-     * refractory that impact report escaped suppression and almost every shot
-     * was registered twice. See DetectorConfig.LIVE_FIRE_REFRACTORY_MS.
+     * bullet hitting the target is heard back at the line 145-166 ms after the
+     * shot, depending on the ammunition (see DetectorConfig.LIVE_FIRE_REFRACTORY_MS).
+     * Both ends of that range must count as one shot.
      */
     @Test
-    fun `target-impact report 149ms after the shot does not double-count`() {
+    fun `target-impact report after the shot does not double-count`() {
         val floor = calibratedFloor()
-        val detector = Detector(DetectorConfig.liveFire(rate, sensitivity = 0.5f, noiseFloorRms = floor))
-        // Muzzle blast at 500 ms; impact heard back at 649 ms, quieter than the blast.
-        val wave = waveform(2_000, burstsAtMs = listOf(500), burstAmplitude = 0.5f)
-        val impact = waveform(2_000, burstsAtMs = listOf(649), burstAmplitude = 0.15f, noiseAmplitude = 0f)
-        for (i in wave.indices) wave[i] += impact[i]
+        for (impactAfterMs in listOf(149, 166)) {
+            val detector = Detector(DetectorConfig.liveFire(rate, sensitivity = 0.5f, noiseFloorRms = floor))
 
-        val onsets = detector.shots(wave)
-        assertEquals(1, onsets.size, "Shot + 25 m target impact must count once, got $onsets")
-        assertTrue(abs(onsets[0] - 500) <= 15)
+            val onsets = detector.shots(shotWithImpact(impactAfterMs))
+
+            assertEquals(1, onsets.size, "Shot + impact $impactAfterMs ms later must count once, got $onsets")
+            assertTrue(abs(onsets[0] - 500) <= 15)
+        }
+    }
+
+    /**
+     * The same sound with the original 150 ms refractory is counted twice. This
+     * keeps the test above honest: the impact is loud enough to be detected, so
+     * only the refractory period suppresses it.
+     */
+    @Test
+    fun `the original 150ms refractory counts the centre-fire impact as a second shot`() {
+        val floor = calibratedFloor()
+        val old = DetectorConfig.liveFire(rate, sensitivity = 0.5f, noiseFloorRms = floor).copy(refractoryMs = 150)
+
+        val onsets = Detector(old).shots(shotWithImpact(impactAfterMs = 166))
+
+        assertEquals(2, onsets.size, "Expected the impact to escape a 150 ms refractory, got $onsets")
     }
 
     @Test
